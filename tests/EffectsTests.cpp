@@ -773,16 +773,16 @@ static test::Suite eqs ("effects: the EQ does what its curve shows", []
             z.on (Fx::eq);
             const auto& ranges = TargetRanges::get();
             for (int e = eqLowGain; e <= eqHighFreq; ++e) z.v[(size_t) (firstFx + e)] = ranges.toPlain (firstFx + e, k == 0 ? 1.0f : rng.nextFloat());
-            // a click in, its spectrum out
+            // a soft click in, its spectrum out (a loud one, 18 dB louder at the top, is not as drawn: see below)
             Sound x ((size_t) (0.5 * fs), 0.0f);
-            x[0] = 1.0f;
+            x[0] = 0.01f;
             z.play (x);
             float worst = 0.0f;
             for (double hz = 25.0; hz < std::min (20000.0, 0.47 * fs); hz *= 1.3)
             {
                 std::complex<double> sum;
                 for (size_t i = 0; i < x.size(); ++i) sum += (double) z.l[i] * std::polar (1.0, -juce::MathConstants<double>::twoPi * hz * (double) i / fs);
-                worst = std::max (worst, std::abs ((float) (20.0 * std::log10 (std::abs (sum))) - Effects::eqResponseDb (z.v, (float) hz, fs)));
+                worst = std::max (worst, std::abs ((float) (20.0 * std::log10 (100.0 * std::abs (sum))) - Effects::eqResponseDb (z.v, (float) hz, fs)));
             }
             test::check (worst < 0.05f, "at " + juce::String (fs) + ": " + text (worst, 3) + " dB from the picture");
         }
@@ -791,6 +791,43 @@ static test::Suite eqs ("effects: the EQ does what its curve shows", []
     test::check (std::abs (Effects::eqResponseDb (z.v, 20.0f, 48000.0) - 12.0f) < 0.4f && std::abs (Effects::eqResponseDb (z.v, 2000.0f, 48000.0) + 9.0f) < 0.4f
                  && std::abs (Effects::eqResponseDb (z.v, 20000.0f, 48000.0) - 6.0f) < 0.8f, "and that is what its knobs say");
     test::check (std::abs (Effects::eqResponseDb (z.v, 15000.0f, 48000.0) - Effects::eqResponseDb (z.v, 15000.0f, 192000.0)) < 0.4f, "at any sample rate");
+});
+
+static test::Suite silks ("effects: a boosted top gives way where it would be harsh, and only there", []
+{
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto dense = noise (2.0, fs, 0.2f, 21), saws = chord ({ 110.0, 164.8, 220.0, 277.2 }, 2.0, fs, -15.0f);
+        Sound soft = dense, ticks (dense.size());
+        for (auto& e : soft) e *= 0.005f;
+        for (size_t i = 0; i < ticks.size(); ++i) ticks[i] = dense[i] * (float) std::exp (-std::fmod ((double) i / fs, 0.25) / 0.006);
+        // how far the sound ends up from the picture
+        auto off = [&] (const Sound& x, float gain, double hz, float low = 0.0f)
+        {
+            Rig z (fs);
+            z.on (Fx::eq);
+            z[eqHighGain] = gain;
+            z[eqHighFreq] = 6000.0f;
+            z[eqLowGain] = low;
+            z.play (x);
+            return Response (x, z.l, fs, (size_t) (0.6 * fs)).at (hz) - Effects::eqResponseDb (z.v, (float) hz, fs);
+        };
+        juce::String line = juce::String (fs) + " Hz, 12 kHz against the picture: dense noise";
+        for (float gain : { 3.0f, 6.0f, 9.0f, 18.0f })
+        {
+            const float d = off (dense, gain, 12000.0);
+            line << " " << text (d);
+            test::check (d < -0.25f * std::min (gain, 9.0f) && d > -0.5f * gain - 0.2f && d > -5.2f, "+" + text (gain, 0) + " dB on dense highs: " + text (d) + " dB");
+        }
+        const float saw = off (saws, 9.0f, 12000.0), quiet = off (soft, 9.0f, 12000.0), brief = off (ticks, 9.0f, 12000.0);
+        line << ", saws " << text (saw) << ", at -60 dBFS " << text (quiet, 2) << ", ticks " << text (brief);
+        std::cout << "  " << line << std::endl;
+        test::check (saw < -1.0f && saw > -4.0f, "a chord of saws: " + text (saw) + " dB");
+        test::check (std::abs (quiet) < 0.1f, "at a low level it is as drawn: " + text (quiet, 2) + " dB");
+        test::check (std::abs (brief) < 1.2f && brief > off (dense, 9.0f, 12000.0) + 1.5f, "what is over at once keeps its air: " + text (brief) + " dB");
+        test::check (std::abs (off (dense, 9.0f, 300.0, 6.0f)) < 0.1f, "the mids stay out of it");
+        test::check (std::abs (off (dense, -9.0f, 12000.0)) < 0.1f && std::abs (off (dense, 0.0f, 12000.0, 9.0f)) < 0.1f, "a cut and a flat top are as drawn, however dense");
+    }
 });
 
 static test::Suite comps ("effects: the compressor makes denser, not louder", []
@@ -846,7 +883,91 @@ static test::Suite comps ("effects: the compressor makes denser, not louder", []
     Sound quiet = x;
     for (auto& s : quiet) s *= 0.2f;
     z.play (x, quiet);
-    test::check (std::abs (test::rmsDb (z.l, 24000) - test::rmsDb (z.r, 24000) - 13.98f) < 0.01f, "the image stays");
+    const float apart = test::rmsDb (z.l, 24000) - test::rmsDb (z.r, 24000);
+    test::check (std::abs (apart - 13.98f) < 0.1f, "the image stays (but for the colour of the louder side): " + text (apart, 2) + " dB apart");
+});
+
+static test::Suite glues ("effects: the compressor holds a bass without crackling, lets the rest be, and has a colour", []
+{
+    const double fs = 48000.0;
+    auto played = [&] (const Sound& x, float amount, float attack, float release)
+    {
+        Rig z;
+        z.on (Fx::comp);
+        z[compAmount] = amount;
+        z[compAttack] = attack;
+        z[compRelease] = release;
+        z.play (x);
+        return std::pair (z.l, z.fx.compGainDb.load());
+    };
+    // the fastest there is, all the way in: a bass note gets the second and third partial of the iron and nothing else
+    for (double hz : { 35.0, 50.0, 80.0 })
+    {
+        const auto [y, held] = played (sine (hz, 2.0, fs, 0.5f), 100.0f, 0.1f, 5.0f);
+        const float tone = test::toneDb (y, hz, fs, 48000), second = test::toneDb (y, 2.0 * hz, fs, 48000) - tone, third = test::toneDb (y, 3.0 * hz, fs, 48000) - tone;
+        const float fifth = test::toneDb (y, 5.0 * hz, fs, 48000) - tone, above = test::bandDb (y, 1000.0, 20000.0, fs, 48000) - tone;
+        std::cout << "  " << hz << " Hz held down by " << text (-held) << " dB: second partial " << text (second) << ", third " << text (third) << ", fifth " << text (fifth) << ", above 1 kHz " << text (above) << " dB" << std::endl;
+        test::check (held < -8.0f && second < -30.0f && third < -30.0f && fifth < -50.0f && above < -90.0f, text ((float) hz, 0) + " Hz stays a sine");
+    }
+    // a deep saw is as bright afterwards: its gain does not follow its swings
+    {
+        const auto x = chord ({ 41.2 }, 2.0, fs, -12.0f);
+        const auto y = played (x, 60.0f, 0.1f, 5.0f).first;
+        const Response h (x, y, fs, 48000);
+        test::check (std::abs (h.at (8000.0) - h.at (250.0)) < 0.4f, "a saw at 41 Hz: " + text (h.at (8000.0) - h.at (250.0), 2) + " dB brighter");
+    }
+    // thumps at 50 Hz under a held chord
+    {
+        auto high = chord ({ 880.0, 1108.7, 1318.5 }, 3.0, fs, -24.0f), x = high;
+        for (size_t i = 0; i < x.size(); ++i)
+        {
+            const double at = std::fmod ((double) i / fs, 0.5);
+            x[i] += 0.7f * (float) (std::sin (juce::MathConstants<double>::twoPi * 50.0 * at) * std::exp (-at / 0.12));
+        }
+        const auto y = played (x, 45.0f, 1.0f, 100.0f).first;
+        float least = 100.0f, most = -100.0f;
+        for (long i = 48000; i + 4800 <= (long) x.size(); i += 1200)
+        {
+            const float g = test::bandDb (Sound (y.begin() + i, y.begin() + i + 4800), 800.0, 12000.0, fs) - test::bandDb (Sound (high.begin() + i, high.begin() + i + 4800), 800.0, 12000.0, fs);
+            least = std::min (least, g);
+            most = std::max (most, g);
+        }
+        std::cout << "  a chord over thumps moves by " << text (most - least) << " dB" << std::endl;
+        test::check (most - least < 5.0f, "the bass does not pump the rest: " + text (most - least) + " dB");
+    }
+    // the colour: of the low mids, more of it the more is held, and nothing where there was nothing
+    {
+        auto partial = [&] (double hz, float amount) { const auto y = played (sine (hz, 1.0, fs, 0.35f), amount, 10.0f, 100.0f).first; return test::toneDb (y, 2.0 * hz, fs, 24000) - test::toneDb (y, hz, fs, 24000); };
+        const float little = partial (150.0, 25.0f), much = partial (150.0, 90.0f);
+        test::check (much > -48.0f && much < -30.0f && much > little + 6.0f, "it warms as it works: " + text (little) + " and " + text (much) + " dB");
+        test::check (partial (3000.0, 90.0f) < -65.0f, "it leaves the highs alone: " + text (partial (3000.0, 90.0f)) + " dB");
+    }
+    // a slow attack lets the beginning through
+    {
+        Sound x = sine (1000.0, 0.6, fs, 0.5f);
+        for (size_t i = 0; i < 9600; ++i) x[i] = 0.0f;
+        const auto slow = played (x, 70.0f, 30.0f, 100.0f).first, fast = played (x, 70.0f, 0.3f, 100.0f).first;
+        const float through = test::rmsDb (slow, 9600, 9600 + 144) - test::rmsDb (slow, 24000), caught = test::rmsDb (fast, 9600 + 96, 9600 + 240) - test::rmsDb (fast, 24000);
+        test::check (through > 6.0f && std::abs (caught) < 1.0f, "a beginning stands out by " + text (through) + " dB after 30 ms, " + text (caught) + " dB after 0.3 ms");
+    }
+    // a short peak is forgotten at once, a long passage is not
+    {
+        auto left = [&] (double seconds)
+        {
+            Rig z;
+            z.on (Fx::comp);
+            z[compAmount] = 70.0f;
+            z[compAttack] = 1.0f;
+            z[compRelease] = 60.0f;
+            z.play (sine (500.0, seconds, fs, 0.5f));
+            const float full = z.fx.compGainDb.load();
+            z.play (sine (500.0, 0.25, fs, 0.005f));
+            return z.fx.compGainDb.load() / full;
+        };
+        const float peak = left (0.05), passage = left (3.0);
+        std::cout << "  after four releases " << text (100.0f * peak, 0) << " % of a peak are left, " << text (100.0f * passage, 0) << " % of a passage" << std::endl;
+        test::check (peak < 0.1f && passage > 0.2f && passage < 0.5f, "it lets go in two stages");
+    }
 });
 
 static test::Suite widths ("effects: the width moves the sides, not the middle, and keeps the bass in it", []
@@ -881,6 +1002,84 @@ static test::Suite widths ("effects: the width moves the sides, not the middle, 
             const Response left (m, one.l, fs, 8192), right (m, one.r, fs, 8192);
             test::check (std::abs (left.at (800.0)) < 0.05f && right.at (800.0) < -35.0f && right.at (5000.0) < -60.0f, "100 %: a sound on the left stays there: " + text (right.at (800.0)) + " dB on the right");
         }
+    }
+});
+
+static test::Suite blooms ("effects: the width opens what is nearly mono, and in mono it is gone", []
+{
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        const auto x = chord ({ 130.8, 196.0, 261.6, 329.6 }, 2.0, fs, -15.0f);
+        auto wide = [&] (const Sound& l, const Sound& r, float width) { Rig z (fs); z.on (Fx::width); z[widthWidth] = width; z[widthMono] = 120.0f; z.play (l, r); return std::pair (z.l, z.r); };
+        auto middle = [] (const std::pair<Sound, Sound>& y) { Sound m (y.first.size()); for (size_t i = 0; i < m.size(); ++i) m[i] = 0.5f * (y.first[i] + y.second[i]); return m; };
+        auto sides = [] (const std::pair<Sound, Sound>& y) { Sound s (y.first.size()); for (size_t i = 0; i < s.size(); ++i) s[i] = 0.5f * (y.first[i] - y.second[i]); return s; };
+        const size_t from = (size_t) (0.5 * fs);
+        const auto narrow = wide (x, x, 100.0f);
+        test::check (narrow.first == narrow.second, "100 %: what is mono stays it");
+        const auto alone = middle (narrow);
+        juce::String line = juce::String (fs) + " Hz, sides of a mono chord:";
+        float before = -200.0f;
+        for (float width : { 110.0f, 125.0f, 150.0f, 200.0f })
+        {
+            const auto y = wide (x, x, width);
+            const auto m = middle (y), s = sides (y);
+            const Response h (x, s, fs, from);
+            const float mids = h.at (1500.0, 0.8), top = h.at (12000.0, 0.3), bass = test::bandDb (s, 20.0, 150.0, fs, from) - test::bandDb (x, 20.0, 150.0, fs, from), lean = test::rmsDb (y.first, from) - test::rmsDb (y.second, from);
+            line << " " << text (width, 0) << " %: " << text (mids) << " dB, top " << text (top) << ", bass " << text (bass) << ", lean " << text (lean) << ";";
+            test::check (test::peak (minus (m, alone)) < 1.0e-6f, "the two sides together are the middle, untouched");
+            test::check (mids > before + 2.0f && mids < -3.0f, "wider and wider: " + text (mids) + " dB");
+            test::check (top < mids - 3.0f && top > mids - 14.0f, "the top opens less: " + text (top) + " dB");
+            test::check (bass < mids - 15.0f, "the bass does not: " + text (bass) + " dB");
+            test::check (std::abs (lean) < 0.8f, "neither side is louder: " + text (lean) + " dB");
+            before = mids;
+        }
+        std::cout << "  " << line << std::endl;
+        test::check (before > -7.0f, "200 %: as wide as a pair of voices");
+        // hardly more than a sine: it must not jump from side to side with the notes
+        float most = 0.0f;
+        for (int note = 48; note < 96; note += 5) { const auto y = sine (440.0 * std::exp2 ((note - 69) / 12.0), 1.0, fs); const auto z = wide (y, y, 150.0f); most = std::max (most, std::abs (test::rmsDb (z.first, from) - test::rmsDb (z.second, from))); }
+        test::check (most < 2.0f, "a pure tone leans by " + text (most) + " dB at most");
+        // a transient stays one
+        Sound click ((size_t) (0.4 * fs), 0.0f);
+        const auto at = (size_t) (0.2 * fs);
+        click[at] = 0.5f;
+        const auto s = sides (wide (click, click, 200.0f));
+        test::check (test::rmsDb (s, at + (size_t) (0.004 * fs), at + (size_t) (0.05 * fs)) + 10.0f * std::log10 (46.0f / 4.0f) < test::rmsDb (s, at, at + (size_t) (0.004 * fs)) - 18.0f, "its sides are over within 4 ms");
+        test::check (test::rmsDb (s) < test::rmsDb (click) - 6.0f, "and smaller than itself");
+        // what is wide already only gets the louder sides it asks for
+        const auto a = chord ({ 131.2, 195.4, 262.3, 329.1 }, 2.0, fs, -15.0f);
+        const auto once = sides (wide (x, a, 100.0f)), twice = sides (wide (x, a, 200.0f));
+        test::check (std::abs (test::rmsDb (twice, from) - test::rmsDb (once, from) - 6.02f) < 0.3f, "two voices left and right: " + text (test::rmsDb (twice, from) - test::rmsDb (once, from), 2) + " dB more side at 200 %");
+        // what is to be mono is, also where that reaches far up
+        {
+            Rig z (fs);
+            z.on (Fx::width);
+            z[widthWidth] = 200.0f;
+            z[widthMono] = 500.0f;
+            z.play (x, x);
+            const auto held = sides ({ z.l, z.r });
+            test::check (test::bandDb (held, 20.0, 340.0, fs, from) < test::bandDb (x, 20.0, 340.0, fs, from) - 22.0f, "mono below 500 Hz: " + text (test::bandDb (held, 20.0, 340.0, fs, from) - test::bandDb (x, 20.0, 340.0, fs, from)) + " dB of the lows in the sides");
+        }
+        // it opens and closes without a click, and is smaller while a note begins
+        Rig z (fs);
+        z.on (Fx::width);
+        double phase = 0.0;
+        for (float width : { 100.0f, 200.0f, 130.0f, 100.0f, 180.0f, 0.0f, 200.0f })
+        {
+            z[widthWidth] = width;
+            auto tone = sine (440.0, 0.15, fs, 0.25f, phase);
+            if (z.size() == 0) for (size_t i = 0; i < 2400; ++i) tone[i] *= 0.5f - 0.5f * (float) std::cos (juce::MathConstants<double>::pi * (double) i / 2400.0);
+            phase = std::fmod (phase + 440.0 * (double) tone.size() / fs, 1.0);
+            z.play (tone);
+        }
+        const float jump = std::max (clickDb (z.l, fs, 2400), clickDb (z.r, fs, 2400));
+        test::check (jump < -78.0f, "no click on the way: " + text (jump) + " dB");
+        Sound late = x;
+        for (size_t i = 0; i < from; ++i) late[i] = 0.0f;
+        const auto opened = wide (late, late, 200.0f);
+        const auto inside = middle (opened), outside = sides (opened);
+        auto spread = [&] (double begin, double end) { const size_t first = from + (size_t) (begin * fs), last = from + (size_t) (end * fs); return test::rmsDb (outside, first, last) - test::rmsDb (inside, first, last); };
+        test::check (spread (0.002, 0.012) < spread (0.3, 0.6) - 3.0f, "a note begins in the middle and opens: " + text (spread (0.002, 0.012)) + ", then " + text (spread (0.3, 0.6)) + " dB");
     }
 });
 
