@@ -61,20 +61,32 @@ public:
     static constexpr int kFine = 4 * Wavetable::kSize;
 
     Cycle from (const Harmonics& h) { return render (h, small, Wavetable::kSize); }
-    /** value (place in the cycle, 0..1) */
-    template <typename F> Cycle draw (F&& value)
+    /** value (place in the cycle, 0..1). `top`: see soften(). */
+    template <typename F> Cycle draw (F&& value, double top = 1.0e9)
     {
         for (int i = 0; i < kFine; ++i) fine[(size_t) i] = (float) value ((double) i / kFine);
-        return from (analyse());
+        return from (soften (analyse(), top));
     }
-    /** The harmonics, brought to a peak of 1, through a curve. */
-    template <typename F> Cycle bend (const Harmonics& h, F&& curve)
+    /** The harmonics, brought to a peak of 1, through a curve. `top`: see soften(). */
+    template <typename F> Cycle bend (const Harmonics& h, F&& curve, double top = 1.0e9)
     {
         fine = render (h, big, kFine);
         float peak = 1.0e-9f;
         for (float v : fine) peak = juce::jmax (peak, std::abs (v));
         for (auto& v : fine) v = (float) curve ((double) (v / peak));
-        return from (analyse());
+        return from (soften (analyse(), top));
+    }
+    /** Takes the edge off: harmonic `top` is half as strong, what is above it falls 12 dB an octave faster. Whatever is bent or cut has a top
+        that never changes, and that is heard as hiss, not as part of the tone. */
+    static Harmonics soften (Harmonics h, double top)
+    {
+        for (int k = 1; k < kHarmonics; ++k)
+        {
+            const float g = (float) (1.0 / (1.0 + juce::square (k / top)));
+            h.sine[(size_t) k] *= g;
+            h.cosine[(size_t) k] *= g;
+        }
+        return h;
     }
     template <typename F> Harmonics harmonicsOf (F&& value)
     {
@@ -166,24 +178,25 @@ const TableMaker tableMakers[] =
         const double width = mix (0.5, 0.045, t);
         Harmonics h;
         for (int k = 1; k < kHarmonics; ++k) h.add (k, std::sin (kPi * k * width) / k, 0.5 * kPi);
-        return b.from (h);
+        return b.from (Bench::soften (h, 130.0));
     }); } },
     { "Vowel Fold", [] (Bench& b) { return frames (64, [&] (double t)
     {
         Harmonics h;
         for (int k = 1; k <= 180; ++k)
         {
-            const double formants = 2.3 * hill (k, 2.5 + 11.0 * t, 2.6) + 1.7 * hill (k, 20.0 - 7.0 * std::sin (kPi * t), 3.6) + 1.5 * hill (k, 30.0 + 14.0 * t, 5.5);
-            h.add (k, -(k % 2 == 0 ? 1.0 : -1.0) / k * (0.45 + formants) * std::exp (-k / 85.0));
+            const double formants = 2.6 * hill (k, 2.5 + 9.0 * t, 2.6) + 1.4 * hill (k, 19.0 - 9.0 * std::sin (kPi * t), 3.6) + 0.8 * hill (k, 26.0 + 10.0 * std::sin (2.0 * kPi * t), 5.5);
+            h.add (k, -(k % 2 == 0 ? 1.0 : -1.0) / k * (0.45 + formants) * std::exp (-k / 60.0));
         }
-        const double drive = 1.5 + 0.9 * t;
-        return b.bend (h, [drive] (double x) { return std::sin (1.95 * std::tanh (drive * x)); });
+        const double drive = 1.4 + 0.9 * t;
+        return b.bend (h, [drive] (double x) { return std::sin (1.9 * std::tanh (drive * x)); }, 24.0 + 14.0 * std::sin (kPi * t));
     }); } },
     { "Velvet Saw", [] (Bench& b) { return frames (48, [&] (double t)
     {
-        const double cut = 1.3 * std::pow (260.0, t);
+        // the pile leans the other way as the cloth opens
+        const double cut = 1.3 * std::pow (150.0, t);
         Harmonics h;
-        for (int k = 1; k < kHarmonics; ++k) h.add (k, (1.0 + 0.16 * std::cos (0.71 * k)) / k / (1.0 + std::pow (k / cut, 2.0)), 0.22 * std::log ((double) k));
+        for (int k = 1; k < kHarmonics; ++k) h.add (k, (1.0 + 0.26 * std::cos (0.71 * k - 5.0 * t)) / k / (1.0 + std::pow (k / cut, 2.0)), 0.22 * std::log ((double) k));
         return b.from (h);
     }); } },
     { "Night Saws", [] (Bench& b) { return frames (64, [&] (double t)
@@ -193,10 +206,10 @@ const TableMaker tableMakers[] =
         Harmonics h;
         for (int k = 1; k < 700; ++k)
         {
-            const double depth = 0.96 * std::exp (-k / 70.0) * (k == 1 ? 0.55 : 1.0);
-            h.add (k, std::sqrt ((1.0 + depth * std::cos (kTau * k * a)) * (1.0 + depth * std::cos (kTau * k * c + 0.6))) / std::pow (k, 1.06), 0.35 * std::log ((double) k));
+            const double depth = 0.96 * std::exp (-k / 120.0) * (k == 1 ? 0.5 : 1.0);
+            h.add (k, std::sqrt ((1.0 + depth * std::cos (kTau * k * a)) * (1.0 + depth * std::cos (kTau * k * c + 0.6))) / std::pow (k, 1.1), 0.35 * std::log ((double) k));
         }
-        return b.bend (h, [] (double x) { return std::tanh (1.25 * x); });
+        return b.bend (h, [] (double x) { return std::tanh (1.25 * x); }, 62.0);
     }); } },
     { "Glass Ratio", [] (Bench& b) { return frames (64, [&] (double t)
     {
@@ -221,7 +234,7 @@ const TableMaker tableMakers[] =
     }); } },
     { "Harmonic Climb", [] (Bench& b) { return frames (64, [&] (double t)
     {
-        const double centre = 0.3 + 5.4 * t;                    // octaves above the fundamental
+        const double centre = 0.3 + 4.9 * t;                    // octaves above the fundamental
         double weight[128] = {}, power = 1.0e-9;
         for (int k = 1; k < 128; ++k) { weight[k] = hill (std::log2 ((double) k), centre, 0.24 + 0.4 * std::exp (-0.8 * centre)); power += weight[k] * weight[k]; }
         Harmonics h;
@@ -248,7 +261,7 @@ const TableMaker tableMakers[] =
         static constexpr int partial[11] = { 1, 3, 4, 7, 11, 13, 18, 23, 29, 37, 46 };
         Harmonics h;
         for (int i = 0; i < 11; ++i)
-            h.add (partial[i], std::pow (0.86, i) * std::exp (-t * (0.22 * i * i * 0.35 + 0.35 * i)) * (0.75 + 0.25 * std::cos (kTau * (t * (1 + i % 3) + chance (31, i)))), kTau * chance (32, i));
+            h.add (partial[i], std::pow (0.83, i) * std::exp (-t * (0.077 * i * i + 0.35 * i)) * (0.66 + 0.34 * std::cos (kTau * (t * (1 + i % 3) + chance (31, i)))), kTau * chance (32, i));
         return b.from (h);
     }); } },
     { "Bit Ladder", [] (Bench& b)
@@ -273,13 +286,13 @@ const TableMaker tableMakers[] =
                 h.sine[k] = stop[i].sine[k] + u * (stop[i + 1].sine[k] - stop[i].sine[k]);
                 h.cosine[k] = stop[i].cosine[k] + u * (stop[i + 1].cosine[k] - stop[i].cosine[k]);
             }
-            return b.from (h);
+            return b.from (Bench::soften (h, 70.0));
         });
     } },
     { "Open Throat", [] (Bench& b) { return frames (64, [&] (double t)
     {
         Harmonics h;
-        for (int k = 1; k <= 110; ++k) h.add (k, std::pow (throat (k * 110.0, 4.0 * t), 1.6) * std::pow (k, -0.45) * std::exp (-k / 70.0), 1.3 * std::log ((double) k) + 0.05 * k);
+        for (int k = 1; k <= 110; ++k) h.add (k, (std::pow (throat (k * 110.0, 4.0 * t), 1.6) + 0.16 / k) * std::pow (k, -0.5) * std::exp (-k / 42.0), 1.3 * std::log ((double) k) + 0.05 * k);
         return b.from (h);
     }); } },
     { "Low Growl", [] (Bench& b) { return frames (64, [&] (double t)
@@ -292,35 +305,35 @@ const TableMaker tableMakers[] =
             h.sine[(size_t) k] *= g;
             h.cosine[(size_t) k] *= g;
         }
-        return b.bend (h, [t] (double x) { return std::tanh ((2.0 + 1.6 * t) * x + 0.25 * t); });
+        return b.bend (h, [t] (double x) { return std::tanh ((2.0 + 1.6 * t) * x + 0.25 * t); }, 58.0);
     }); } },
     { "Hollow Reed", [] (Bench& b) { return frames (48, [&] (double t)
     {
         const double notch = 4.6 + 15.4 * t;
         Harmonics h;
         for (int k = 1; k < 400; ++k)
-            h.add (k, ((k & 1) != 0 ? 1.0 : 0.05 + 0.28 * t * t) / std::pow (k, 1.08) * (1.0 - 0.93 * hill (k, notch, 2.6)) * (1.0 + 1.4 * hill (k, notch + 6.0, 3.0)) * std::exp (-k / (28.0 + 90.0 * t)), 0.9 * std::log ((double) k));
+            h.add (k, ((k & 1) != 0 ? 1.0 : 0.05 + 0.28 * t * t) / std::pow (k, 1.08) * (1.0 - 0.93 * hill (k, notch, 2.6)) * (1.0 + 1.4 * hill (k, notch + 6.0, 3.0)) * std::exp (-k / (24.0 + 46.0 * t)), 0.9 * std::log ((double) k));
         return b.from (h);
     }); } },
     { "Struck Wire", [] (Bench& b) { return frames (64, [&] (double t)
     {
         // a string struck at an eighth of its length, ringing out
         Harmonics h;
-        for (int k = 1; k < 500; ++k) h.add (k, (std::sin (kPi * k / 7.7) + 0.25 * std::sin (kPi * k / 3.3)) / std::pow (k, 0.85) * std::exp (-k / 160.0 - std::pow (t, 1.7) * (0.17 * (k - 1) + 0.004 * k * k)), 0.8 * std::log ((double) k));
+        for (int k = 1; k < 500; ++k) h.add (k, (std::sin (kPi * k / 7.7) + 0.25 * std::sin (kPi * k / 3.3)) / std::pow (k, 0.9) * std::exp (-k / 75.0 - std::pow (t, 1.7) * (0.17 * (k - 1) + 0.004 * k * k)), 0.8 * std::log ((double) k));
         return b.from (h);
     }); } },
     { "Sand Grain", [] (Bench& b) { return frames (64, [&] (double t)
     {
-        const double at = t * 4.0, tilt = mix (0.95, 0.25, t);
+        const double at = t * 4.0, tilt = mix (1.1, 0.62, t);          // finer and finer, but never white
         const int i = juce::jmin (3, (int) at);
         const double u = ease (at - i);
         Harmonics h;
-        h.add (1, 1.6);
-        h.add (2, 0.5, 1.0);
+        h.add (1, mix (1.5, 0.4, t));
+        h.add (2, mix (0.7, 0.4, t), 1.0);
         for (int k = 3; k < 420; ++k)
         {
             Rng from ((std::uint32_t) (k * 16 + i)), to ((std::uint32_t) (k * 16 + i + 1));
-            const double a1 = from.bi(), b1 = from.bi(), a2 = to.bi(), b2 = to.bi(), level = std::pow (k, -tilt) * std::exp (-k / 240.0);
+            const double a1 = from.bi(), b1 = from.bi(), a2 = to.bi(), b2 = to.bi(), level = std::pow (k, -tilt) * std::exp (-k / 330.0);
             h.sine[(size_t) k] = (float) (level * mix (a1, a2, u));
             h.cosine[(size_t) k] = (float) (level * mix (b1, b2, u));
         }
@@ -332,8 +345,8 @@ const TableMaker tableMakers[] =
         Harmonics h;
         for (int k = 1; k < 500; ++k)
         {
-            const double sharp = std::exp (-k / 60.0), comb = std::pow (0.5 + 0.5 * std::cos (kTau * (k - 1) / teeth), 3.0);
-            h.add (k, mix (0.35, comb, sharp) * std::pow (k, -0.82) * std::exp (-k / 200.0), 0.012 * k * k);
+            const double sharp = std::exp (-k / 90.0), comb = std::pow (0.5 + 0.5 * std::cos (kTau * (k - 1) / teeth), 3.0);
+            h.add (k, mix (0.3, comb, sharp) * std::pow (k, -0.88) * std::exp (-k / 75.0), 0.012 * k * k);
         }
         return b.from (h);
     }); } },
@@ -344,29 +357,29 @@ const TableMaker tableMakers[] =
     }); } },
     { "Torn Sync", [] (Bench& b) { return frames (64, [&] (double t)
     {
-        const double ratio = 1.0 + 3.2 * t;
-        return b.draw ([ratio] (double p) { const double q = ratio * p; return 1.0 - 2.0 * (q - std::floor (q)) + 0.4 * std::sin (kTau * p); });
+        const double ratio = 1.0 + 3.6 * t;
+        return b.draw ([ratio] (double p) { const double q = ratio * p; return 1.0 - 2.0 * (q - std::floor (q)) + 0.55 * std::sin (kTau * p); }, 52.0);
     }); } },
     { "Octave Stairs", [] (Bench& b) { return frames (48, [&] (double t)
     {
         Harmonics h;
         for (int o = 0; o < 9; ++o)
         {
-            h.add (1 << o, hill (o, 0.3 + 6.2 * t, 1.7) + (o == 0 ? 0.35 : 0.0), 0.8 * o);
-            h.add (3 << o, 0.5 * std::sin (kPi * t) * hill (o + 0.58, 0.3 + 6.2 * t, 1.4), 0.5 * o + 1.0);
+            h.add (1 << o, (hill (o, 0.3 + 5.2 * t, 1.6) + (o == 0 ? 0.45 : 0.0)) / (1.0 + juce::square ((1 << o) / 60.0)), 0.8 * o);
+            h.add (3 << o, 0.5 * std::sin (kPi * t) * hill (o + 0.58, 0.3 + 5.2 * t, 1.4) / (1.0 + juce::square ((3 << o) / 60.0)), 0.5 * o + 1.0);
         }
         return b.from (h);
     }); } },
     { "Rubber Acid", [] (Bench& b) { return frames (64, [&] (double t)
     {
-        const double cut = 1.6 * std::pow (45.0, t);
+        const double cut = 1.6 * std::pow (34.0, t);
         Harmonics h;
         for (int k = 1; k < 700; ++k)
         {
             const double u = k / cut, low = 1.0 - u * u;
             h.add (k, 1.0 / k / std::sqrt (low * low + u * u / 130.0) / std::sqrt (1.0 + u * u), 0.3 * std::log ((double) k));
         }
-        return b.bend (h, [] (double x) { return std::tanh (2.4 * x + 0.3); });
+        return b.bend (h, [] (double x) { return std::tanh (2.4 * x + 0.3); }, 80.0);
     }); } },
     { "Brass Swell", [] (Bench& b) { return frames (48, [&] (double t)
     {
@@ -382,8 +395,8 @@ const TableMaker tableMakers[] =
         for (int k = 1; k < 500; ++k)
         {
             double body = 0.0;
-            for (int i = 0; i < 7; ++i) body += (0.9 + 0.5 * chance (51, i)) * hill (std::log2 ((double) k), 0.9 * i + 0.8 * chance (52, i) + 0.45 * std::sin (kTau * (0.5 * t + chance (53, i))), 0.27);
-            h.add (k, (0.4 + body) / std::pow (k, 1.0) * std::exp (-k / (40.0 + 120.0 * t)));
+            for (int i = 0; i < 7; ++i) body += (0.9 + 0.5 * chance (51, i)) * hill (std::log2 ((double) k), 0.9 * i + 0.8 * chance (52, i) + 0.5 * std::sin (kTau * (0.8 * t + chance (53, i))), 0.29);
+            h.add (k, (0.3 + body) / std::pow (k, 1.04) * std::exp (-k / (26.0 + 60.0 * t)));
         }
         return b.from (h);
     }); } },
@@ -392,8 +405,8 @@ const TableMaker tableMakers[] =
         return b.draw ([t] (double p)
         {
             const double x = kTau * p, sheet = std::sin (3.0 * x + 0.8 * t) * std::sin (10.0 * x + (0.4 + 2.2 * t) * std::sin (4.0 * x));
-            return std::tanh (1.4 * (mix (1.0, 0.45, t) * std::sin (x) + mix (0.08, 1.1, t) * sheet));
-        });
+            return std::tanh (1.4 * (mix (1.0, 0.5, t) * std::sin (x) + mix (0.08, 1.1, t) * sheet));
+        }, 64.0);
     }); } },
     { "Chip Steps", [] (Bench& b)
     {
@@ -417,7 +430,7 @@ const TableMaker tableMakers[] =
                 h.sine[k] = stop[i].sine[k] + u * (stop[i + 1].sine[k] - stop[i].sine[k]);
                 h.cosine[k] = stop[i].cosine[k] + u * (stop[i + 1].cosine[k] - stop[i].cosine[k]);
             }
-            return b.from (h);
+            return b.from (Bench::soften (h, 110.0));
         });
     } },
     { "Leaning Sine", [] (Bench& b) { return frames (64, [&] (double t)
@@ -441,41 +454,41 @@ const SpectrumMaker spectrumMakers[] =
 {
     { "Glass Choir", 64, [] (int h, double t) -> Partial
     {
-        const double voice = throat (h * kSpoken, 1.0 + std::sin (kPi * t), 0.6) * std::pow (h, -0.55) * std::exp (-h / 60.0);
-        const double glass = isOneOf (h, { 6, 9, 13, 16, 21, 24, 32, 37, 48 }) ? 0.17 * std::pow (0.5 + 0.5 * wander (101, h, t), 2.0) * std::exp (-h / 45.0) : 0.0;
-        return { voice * (1.0 + 0.3 * wander (102, h, t)) + glass, juce::jlimit (0.04, 0.7, 0.05 + h / 70.0) * (1.0 - 0.7 * glass / (glass + voice + 1.0e-6)) };
+        const double voice = throat (h * kSpoken, 1.0 + 1.3 * std::sin (kPi * t), 0.6) * std::pow (h, -0.6) * std::exp (-h / 38.0);
+        const double glass = isOneOf (h, { 6, 9, 13, 16, 21, 24, 32, 37, 48 }) ? 0.2 * std::pow (0.5 + 0.5 * wander (101, h, t), 2.0) * std::exp (-h / 26.0) : 0.0;
+        return { voice * (1.0 + 0.45 * wander (102, h, t)) + glass, juce::jlimit (0.04, 0.5, 0.05 + h / 100.0) * (1.0 - 0.7 * glass / (glass + voice + 1.0e-6)) };
     } },
     { "Hall Voices", 96, [] (int h, double t) -> Partial
     {
-        return { throat (h * kSpoken, 2.0 - 1.9 * std::cos (kTau * t)) * std::pow (h, -0.8) * (1.0 + 0.35 * wander (111, h, t)) * std::exp (-h / 80.0), juce::jmin (0.55, 0.08 + h / 90.0) };
+        return { throat (h * kSpoken, 2.0 - 1.9 * std::cos (kTau * t)) * std::pow (h, -0.8) * (1.0 + 0.5 * wander (111, h, t)) * std::exp (-h / 45.0), juce::jmin (0.45, 0.08 + h / 110.0) };
     } },
     { "Silk Bows", 64, [] (int h, double t) -> Partial
     {
-        double body = 0.35;
-        for (int i = 0; i < 6; ++i) body += hill (std::log2 ((double) h), 0.4 + 0.95 * i + 0.3 * wander (121, i, t), 0.4);
-        return { body / h * std::exp (-h / (28.0 + 60.0 * t)) * (1.0 + 0.4 * wander (122, h, t)), juce::jlimit (0.03, 0.5, 0.04 + 0.12 * (1.0 - t) + h / 160.0) };
+        double body = 0.3;
+        for (int i = 0; i < 6; ++i) body += hill (std::log2 ((double) h), 0.4 + 0.95 * i + 0.4 * wander (121, i, t), 0.4);
+        return { body / h * std::exp (-h / (17.0 + 30.0 * t)) * (1.0 + 0.55 * wander (122, h, t)), juce::jlimit (0.03, 0.4, 0.04 + 0.12 * (1.0 - t) + h / 220.0) };
     } },
     { "Bowed Glass", 64, [] (int h, double t) -> Partial
     {
         if (! isOneOf (h, { 1, 3, 4, 7, 10, 15, 19, 26, 34, 45 })) return { 0.012 / h, 1.0 };
-        return { std::pow (h, -mix (1.3, 0.5, t)) * std::pow (0.55 + 0.45 * wander (131, h, t), 2.0), 0.22 + 0.2 * (1.0 - t) };
+        return { std::pow (h, -mix (1.3, 0.62, t)) * std::exp (-h / 60.0) * std::pow (0.55 + 0.45 * wander (131, h, t), 2.0), 0.16 + 0.16 * (1.0 - t) };
     } },
     { "Bell Meadow", 64, [] (int h, double t) -> Partial
     {
         // bells tuned to the harmonics: each rings out in its own time, some are struck again half way
         if (! isOneOf (h, { 1, 2, 3, 5, 8, 11, 14, 17, 22, 27, 33, 41, 50 })) return {};
         const double fall = 1.5 + 0.24 * h, again = chance (141, h) > 0.5 ? ease ((t - 0.42) / 0.12) * std::exp (-fall * juce::jmax (0.0, t - 0.5)) : 0.0;
-        return { std::pow (h, -0.42) * (std::exp (-fall * t) + again + 0.004), 0.015 };
+        return { std::pow (h, -0.5) * std::exp (-h / 45.0) * (std::exp (-fall * t) + again + 0.004), 0.015 };
     } },
     { "Night Breath", 128, [] (int h, double t) -> Partial
     {
-        return { throat (h * kSpoken, 2.0 + 1.8 * std::sin (kTau * t), 0.45) * std::pow (h, -0.12) * std::exp (-h / 45.0) * (0.75 + 0.35 * wander (151, h, t)) + (h == 1 ? 0.5 : 0.0), h == 1 ? 0.55 : 0.96 };
+        return { throat (h * kSpoken, 2.0 + 1.8 * std::sin (kTau * t), 0.45) * std::pow (h, -0.25) * std::exp (-h / 26.0) * (0.7 + 0.45 * wander (151, h, t)) + (h == 1 ? 0.6 : h == 2 ? 0.2 : 0.0), juce::jmin (0.94, 0.45 + 0.07 * h) };
     } },
     { "Iron Sheet", 64, [] (int h, double t) -> Partial
     {
         const double dense = chance (161, h) < 0.16 + 0.12 * (h > 20) ? 1.0 : 0.05;
-        const double place = hill (std::log2 ((double) h), mix (5.2, 3.0, t), 1.5) + 0.25 * hill (h, 1.0, 1.2);
-        return { dense * place * std::pow (h, -0.3) * std::pow (0.6 + 0.4 * wander (162, h, 2.0 * t), 2.0), 0.18 + 0.25 * chance (163, h) };
+        const double place = hill (std::log2 ((double) h), mix (4.3, 2.4, t), 1.35) + 0.5 * hill (h, 1.0, 1.4);
+        return { dense * place * std::pow (h, -0.4) / (1.0 + juce::square (h / 50.0)) * std::pow (0.6 + 0.4 * wander (162, h, 2.0 * t), 2.0), 0.18 + 0.25 * chance (163, h) };
     } },
     { "Reed Garden", 64, [] (int h, double t) -> Partial
     {
@@ -489,13 +502,13 @@ const SpectrumMaker spectrumMakers[] =
     } },
     { "Solar Wind", 128, [] (int h, double t) -> Partial
     {
-        const double x = std::log2 ((double) h), a = 1.0 + 5.0 * (0.5 - 0.5 * std::cos (kTau * t)), b = 5.6 - 3.0 * (0.5 - 0.5 * std::cos (2.0 * kTau * t));
-        return { (hill (x, a, 0.42) + 0.6 * hill (x, b, 0.3)) * std::pow (h, -0.4) + 0.12 * (h == 1), h == 1 ? 0.1 : 0.35 + 0.6 * std::pow (std::sin (kPi * t), 2.0) };
+        const double x = std::log2 ((double) h), a = 1.0 + 3.7 * (0.5 - 0.5 * std::cos (kTau * t)), b = 4.6 - 2.6 * (0.5 - 0.5 * std::cos (2.0 * kTau * t));
+        return { (hill (x, a, 0.42) + 0.6 * hill (x, b, 0.3)) * std::pow (h, -0.4) + 0.2 * (h == 1) + 0.1 * (h == 2), h <= 2 ? 0.1 : 0.3 + 0.5 * std::pow (std::sin (kPi * t), 2.0) };
     } },
     { "Slow Brass", 64, [] (int h, double t) -> Partial
     {
         const double blow = std::sin (kPi * juce::jmin (1.0, 1.25 * t) * 0.5), open = 1.6 + 15.0 * blow * blow;
-        return { std::pow (h, -0.35) * std::exp (-h / open) * (1.0 + 0.9 * hill (h, 6.0, 3.0)) * (1.0 + 0.12 * wander (171, h, t)), 0.03 + 0.1 * (1.0 - blow) + h / 220.0 };
+        return { std::pow (h, -0.35) * std::exp (-h / open) * (1.0 + 0.9 * hill (h, 6.0, 3.0)) * (1.0 + 0.25 * wander (171, h, t)), 0.03 + 0.1 * (1.0 - blow) + h / 220.0 };
     } },
     { "Prism", 96, [] (int h, double t) -> Partial
     {
@@ -513,7 +526,7 @@ const SpectrumMaker spectrumMakers[] =
     } },
     { "Whisper Room", 96, [] (int h, double t) -> Partial
     {
-        return { throat (h * kSpoken, along (std::array<double, 7> { 2, 4, 0, 3, 1, 4, 2 }, t), 0.7) * std::pow (h, 0.1) * std::exp (-h / 38.0) * hill (std::log2 (h + 0.5), 4.0, 3.4), 1.0 };
+        return { throat (h * kSpoken, along (std::array<double, 7> { 2, 4, 0, 3, 1, 4, 2 }, t), 0.7) * std::pow (h, -0.1) * std::exp (-h / 24.0) * hill (std::log2 (h + 0.5), 3.6, 3.2) * (1.0 + 0.4 * wander (185, h, t)), 1.0 };
     } },
     { "Frozen Keys", 64, [] (int h, double t) -> Partial
     {
@@ -522,8 +535,8 @@ const SpectrumMaker spectrumMakers[] =
     { "Octave Lights", 64, [] (int h, double t) -> Partial
     {
         double level = 0.0;
-        for (int o = 0; o < 8; ++o) { if (h == 1 << o) level += hill (o, 5.5 * t, 1.6); if (h == 3 << o) level += 0.45 * hill (o + 0.6, 5.5 * (1.0 - t), 1.2); }
-        return { level + 0.3 * (h == 1), 0.04 };
+        for (int o = 0; o < 8; ++o) { if (h == 1 << o) level += hill (o, 4.7 * t, 1.5); if (h == 3 << o) level += 0.45 * hill (o + 0.6, 4.7 * (1.0 - t), 1.2); }
+        return { level / (1.0 + juce::square (h / 48.0)) + 0.35 * (h == 1), 0.04 };
     } },
 };
 
@@ -888,24 +901,25 @@ const SampleMaker sampleMakers[] =
         for (double p : partial)
         {
             const int k = i++;
-            const double level = 0.26 / std::pow (p + 0.4, 0.78), hz = kC4 * p * std::exp2 ((chance (211, k) - 0.5) * 9.0 / 1200.0);
-            breathe (t, hz, 1.6 + 0.9 * p, 1.7 * (chance (212, k) - 0.5), (std::uint32_t) (2130 + k), [=] (double s) { return level * std::pow (0.5 + 0.5 * wander (214, k, s / 6.0), 1.6); });
+            const double level = 0.3 / std::pow (p + 0.4, 0.95), hz = kC4 * p * std::exp2 ((chance (211, k) - 0.5) * 9.0 / 1200.0);
+            breathe (t, hz, 1.1 + 0.45 * p, 1.7 * (chance (212, k) - 0.5), (std::uint32_t) (2130 + k), [=] (double s) { return level * std::pow (0.5 + 0.5 * wander (214, k, s / 6.0), 1.6); });
         }
         Take air (6.0);
-        hiss (air, 215, 1.0f, [] (double s) { return 0.085 * (0.65 + 0.35 * wander (216, 0, s / 6.0)); });
-        sweep (air, st::dsp::SvfMode::bandPass, 0.8, [] (double s) { return 2600.0 * std::exp2 (1.1 * wander (217, 0, s / 6.0)); });
+        hiss (air, 215, 1.0f, [] (double s) { return 0.06 * (0.65 + 0.35 * wander (216, 0, s / 6.0)); });
+        sweep (air, st::dsp::SvfMode::bandPass, 1.0, [] (double s) { return 1250.0 * std::exp2 (1.0 * wander (217, 0, s / 6.0)); });
         t.add (air, 1.0f);
         Rng rng (218);
         for (double s = 0.02; s < 5.6; s += 0.012 + 0.09 * rng.uni() * rng.uni())
         {
             const double size = std::pow (rng.uni(), 3.0);
-            const bool tuned = rng.uni() < 0.35;
-            const double hz = tuned ? kC4 * (4 + (int) (rng.uni() * 13.0f)) : rng.in (900.0, 7500.0);
-            ring (t, s, hz, tuned ? rng.in (0.05, 0.3) : rng.in (0.004, 0.022), 0.05 + 0.42 * size, 1.8 * (rng.uni() - 0.5), rng.in (0.0, 1.2));
+            const bool tuned = rng.uni() < 0.6;                 // specks of the same air: most of them ring in the chord
+            const double hz = tuned ? kC4 * (3 + (int) (rng.uni() * 10.0f)) : rng.in (600.0, 4000.0);
+            ring (t, s, hz, tuned ? rng.in (0.08, 0.5) : rng.in (0.006, 0.025), (0.04 + 0.32 * size) * std::sqrt (kC4 * 4.0 / hz), 1.8 * (rng.uni() - 0.5), rng.in (0.0, 1.2));
         }
-        t.warm (0.9f);
-        t.room (Room::hall, 2.6, 0.7, -0.1, 12.0, 0.5, 0.85);
-        t.eq (Type::highShelf, 7000.0, 0.7, -3.0);
+        t.warm (1.1f, 0.08f);
+        t.room (Room::hall, 2.8, 0.7, -0.25, 12.0, 0.55, 0.85);
+        t.eq (Type::peak, 260.0, 0.7, 2.0);
+        t.eq (Type::lowPass, 8500.0, 0.6);
         return t.finish (60, 0.12, 0.5);
     } },
     { "Tape Strings", []
@@ -931,21 +945,21 @@ const SampleMaker sampleMakers[] =
             play (t, *saw, p, (std::uint32_t) (2220 + i), [=] (double s) { return bow (s - late); });
         }
         Take rosin (6.0);
-        hiss (rosin, 224, 0.9f, [&] (double s) { return 0.05 * bow (s) * (1.0 + 1.5 * std::exp (-s / 0.12)); });
-        rosin.eq (Type::bandPass, 3100.0, 0.7);
+        hiss (rosin, 224, 0.9f, [&] (double s) { return 0.032 * bow (s) * (1.0 + 1.5 * std::exp (-s / 0.12)); });
+        rosin.eq (Type::bandPass, 2500.0, 0.8);
         t.add (rosin, 1.0f);
         t.eq (Type::peak, 290.0, 1.4, 3.0);
         t.eq (Type::peak, 520.0, 2.0, 2.5);
         t.eq (Type::peak, 1150.0, 1.6, -2.5);
-        t.eq (Type::peak, 2700.0, 1.2, 3.0);
-        t.eq (Type::lowPass, 6600.0, 0.6);
+        t.eq (Type::peak, 2400.0, 1.0, 2.0);
+        t.eq (Type::lowPass, 5600.0, 0.6);
         t.warm (0.8f, 0.1f);
         t.wobble (5.0, 1.6, 225);
         t.eq (Type::peak, 85.0, 0.9, 1.5);
-        t.eq (Type::lowPass, 8500.0, 0.8);
+        t.eq (Type::lowPass, 7000.0, 0.7);
         Take noise (6.0);
-        hiss (noise, 226, 1.0f, [] (double) { return 0.0035; });
-        noise.eq (Type::highPass, 700.0, 0.6);
+        hiss (noise, 226, 1.0f, [] (double) { return 0.003; });
+        noise.eq (Type::bandPass, 1400.0, 0.4);
         t.add (noise, 1.0f);
         t.room (Room::chamber, 1.7, 0.6, -0.15, 16.0, 0.4, 0.9);
         return t.finish (60, 0.004, 0.35);
@@ -955,10 +969,10 @@ const SampleMaker sampleMakers[] =
         // three turns of an old record: what turns with it comes back, the rest does not
         constexpr double turn = 1.8;
         Take t (3.0 * turn);
-        hiss (t, 231, 0.75f, [] (double s) { return 0.02 * (1.0 + 0.3 * std::sin (kTau * s / turn) + 0.12 * std::sin (3.0 * kTau * s / turn + 1.0)); });
-        t.eq (Type::highPass, 240.0, 0.6);
-        t.eq (Type::lowPass, 6800.0, 0.7);
-        t.eq (Type::peak, 1500.0, 0.6, 4.0);
+        hiss (t, 231, 0.75f, [] (double s) { return 0.017 * (1.0 + 0.3 * std::sin (kTau * s / turn) + 0.12 * std::sin (3.0 * kTau * s / turn + 1.0)); });
+        t.eq (Type::highPass, 180.0, 0.6);
+        t.eq (Type::lowPass, 3800.0, 0.6);
+        t.eq (Type::peak, 900.0, 0.6, 4.0);
         Take low (3.0 * turn);
         hiss (low, 232, 1.0f, [] (double s) { return 0.26 * (1.0 + 0.5 * std::sin (kTau * s / turn + 2.0)); });
         low.eq (Type::lowPass, 70.0, 0.9);
@@ -968,9 +982,9 @@ const SampleMaker sampleMakers[] =
         auto speck = [&] (double s, double size, double pan)
         {
             if (s >= 3.0 * turn - 0.05) return;
-            const double hz = rng.in (1100.0, 5200.0), phase = rng.in (0.0, kTau);
-            ring (t, s, hz, rng.in (0.0015, 0.006), size, pan, phase);
-            ring (t, s, rng.in (260.0, 700.0), 0.012, 0.35 * size, pan, phase);
+            const double hz = rng.in (900.0, 3900.0), phase = rng.in (0.0, kTau);
+            ring (t, s, hz, rng.in (0.002, 0.008), 0.8 * size, pan, phase);
+            ring (t, s, rng.in (220.0, 600.0), 0.016, 0.45 * size, pan, phase);
         };
         for (double s = 0.01; s < 3.0 * turn; s += 0.004 + 0.075 * rng.uni() * rng.uni()) speck (s, 0.015 + 0.12 * std::pow (rng.uni(), 4.0), 1.6 * (rng.uni() - 0.5));
         for (int k = 0; k < 9; ++k)
@@ -980,8 +994,11 @@ const SampleMaker sampleMakers[] =
         }
         // the end of a song that never quite stops
         static constexpr double chord[] = { 0.5, 1.0, 1.4983, 1.8877, 2.2449 };
-        for (int k = 0; k < 5; ++k) breathe (t, kC4 * chord[k], 2.5, 0.6 * (chance (234, k) - 0.5), (std::uint32_t) (2350 + k), [k] (double s) { return 0.009 * (0.8 + 0.4 * wander (236, k, s / (3.0 * turn))); });
-        t.warm (4.5f);                                          // the loud specks no more than 10 dB above the rest
+        for (int k = 0; k < 5; ++k)
+            for (int h = 1; h <= 4; ++h)
+                breathe (t, h * kC4 * chord[k], 1.6 + 0.8 * h, 1.2 * (chance (234, 5 * h + k) - 0.5), (std::uint32_t) (2350 + 5 * h + k), [k, h] (double s) { return 0.021 / std::pow (h, 1.5) * (0.75 + 0.5 * wander (236, 5 * h + k, s / (3.0 * turn))); });
+        t.warm (4.2f);                                          // the loud specks no more than 10 dB above the rest
+        t.eq (Type::lowPass, 7500.0, 0.6);
         t.wobble (7.0, 1.0, 237);
         t.room (Room::ambience, 0.5, 0.3, -0.2, 0.0, 0.2);
         return t.finish (60, 0.02, 0.05);
@@ -1004,8 +1021,8 @@ const SampleMaker sampleMakers[] =
             ++i;
         }
         Take strike (6.0);
-        hiss (strike, 244, 0.5f, [] (double s) { return 0.3 * std::exp (-s / 0.006) * ease (s / 0.001); });
-        strike.eq (Type::bandPass, 2900.0, 0.8);
+        hiss (strike, 244, 0.5f, [] (double s) { return 0.24 * std::exp (-s / 0.007) * ease (s / 0.0015); });
+        strike.eq (Type::bandPass, 1900.0, 0.8);
         t.add (strike, 1.0f);
         t.warm (0.5f);
         t.room (Room::hall, 3.4, 0.8, -0.05, 24.0, 0.45);
@@ -1024,9 +1041,10 @@ const SampleMaker sampleMakers[] =
             breathe (breath, h * kC4, 26.0 + 16.0 * h, 0.3 * (h % 2 == 0 ? 1 : -1), (std::uint32_t) (2520 + h), [=] (double s) { return 0.05 / std::pow (h, 0.55) * blow (s) * (1.0 + 2.4 * std::exp (-s / 0.05)); });
         Take air (5.0);
         hiss (air, 253, 0.7f, [&] (double s) { return 0.10 * blow (s) * (1.0 + 2.5 * std::exp (-s / 0.04)) * (0.85 + 0.15 * std::sin (kTau * 5.1 * s)); });
-        air.eq (Type::bandPass, 2300.0, 0.5);
-        air.eq (Type::highPass, 700.0, 0.7);
-        t.add (air, 0.55f);
+        air.eq (Type::bandPass, 1700.0, 0.6);
+        air.eq (Type::highPass, 600.0, 0.7);
+        air.eq (Type::lowPass, 5000.0, 0.7);
+        t.add (air, 0.42f);
         breath.eq (Type::highPass, 210.0, 0.8);
         t.add (breath, 1.0f);
         t.warm (0.6f, 0.06f);
@@ -1081,8 +1099,8 @@ const SampleMaker sampleMakers[] =
             buzz.l[(size_t) k] *= g;
             buzz.r[(size_t) k] *= g;
         }
-        buzz.eq (Type::bandPass, 4300.0, 1.1);
-        t.add (buzz, 0.5f);
+        buzz.eq (Type::bandPass, 3100.0, 1.0);
+        t.add (buzz, 0.45f);
         for (int k = 0; k < 5; ++k)
         {
             static constexpr double hz[5] = { 122, 187, 341, 505, 830 };
@@ -1116,7 +1134,7 @@ const SampleMaker sampleMakers[] =
                 const double late = rng.in (0.0, 0.16);
                 play (voices, *folds, p, (std::uint32_t) (2820 + 10 * group + i), [=] (double s) { return sing (s - late); });
             }
-            hiss (voices, (std::uint32_t) (283 + group), 1.0f, [&] (double s) { return 0.028 * sing (s); });
+            hiss (voices, (std::uint32_t) (283 + group), 1.0f, [&] (double s) { return 0.02 * sing (s); });
             const double size = group == 0 ? 0.94 : 1.12;
             formants (voices, [size] (double s, auto& b)
             {
@@ -1161,25 +1179,29 @@ const SampleMaker sampleMakers[] =
     } },
     { "Rising Air", []
     {
+        // a wind that climbs from the ground into a chord: more and more of it is tone
         Take t (5.0);
-        hiss (t, 301, 1.0f, [] (double s) { return path (s, { { 0.0, 0.05 }, { 2.4, 0.3 }, { 4.05, 1.0 }, { 4.2, 0.55 }, { 4.8, 0.02 } }); });
-        auto height = [] (double s) { return 170.0 * std::exp2 (5.6 * std::pow (juce::jlimit (0.0, 1.0, s / 4.1), 1.25) - 1.8 * ease ((s - 4.1) / 0.7)); };
+        hiss (t, 301, 1.0f, [] (double s) { return path (s, { { 0.0, 0.08 }, { 2.4, 0.34 }, { 4.05, 0.8 }, { 4.2, 0.45 }, { 4.8, 0.02 } }); });
+        auto climb = [] (double s) { return std::exp2 (4.0 * std::pow (juce::jlimit (0.0, 1.0, s / 4.1), 1.25) - 1.5 * ease ((s - 4.1) / 0.7)); };
+        auto height = [climb] (double s) { return 0.5 * kC4 * climb (s); };
         Take high = t;
-        sweep (t, st::dsp::SvfMode::bandPass, 2.6, height);
-        sweep (high, st::dsp::SvfMode::bandPass, 5.0, [&] (double s) { return 1.5 * height (s) * (1.0 + 0.04 * std::sin (kTau * (0.8 + 1.6 * s) * s)); });
-        t.add (high, 0.6f);
-        // and a thread of tone inside
-        const auto thread = cycleOf (5, [] (int k) { return std::pow (k, -1.6); });
+        sweep (t, st::dsp::SvfMode::bandPass, 3.2, height);
+        sweep (high, st::dsp::SvfMode::bandPass, 7.0, [&] (double s) { return 1.5 * height (s) * (1.0 + 0.04 * std::sin (kTau * (0.8 + 1.6 * s) * s)); });
+        t.add (high, 0.5f);
+        t.eq (Type::lowPass, 5200.0, 0.6);
+        // threads of tone inside, root, fifth and octave, each a little late or early
+        const auto thread = cycleOf (6, [] (int k) { return std::pow (k, -1.5); });
+        static constexpr double chord[9] = { 1.0, 1.0, 1.0, 1.4983, 1.4983, 2.0, 2.0, 0.5, 0.5 };
         Rng rng (302);
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 9; ++i)
         {
             double phase = rng.uni();
-            const double off = std::exp2 (rng.in (-14.0, 14.0) / 1200.0);
-            const auto [gl, gr] = placed (i % 2 == 0 ? -0.6 : 0.6, 0.05);
+            const double off = chord[i] * std::exp2 (rng.in (-13.0, 13.0) / 1200.0), late = rng.in (-0.05, 0.05);
+            const auto [gl, gr] = placed (rng.in (-0.85, 0.85), 0.085 / std::sqrt (chord[i]));
             for (int at = 0; at < t.size(); at += kStep)
             {
-                const double s = at / kRate, inc = off * height (s) / kRate;
-                const float g = (float) path (s, { { 0.0, 0.0 }, { 2.0, 0.5 }, { 4.0, 1.0 }, { 4.7, 0.0 } });
+                const double s = at / kRate, inc = off * height (s + late) / kRate;
+                const float g = (float) path (s, { { 0.0, 0.12 }, { 2.0, 0.55 }, { 4.0, 1.0 }, { 4.8, 0.0 } });
                 const float* c = thread->cycle (0, Wavetable::levelFor (inc));
                 for (int k = 0; k < juce::jmin (kStep, t.size() - at); ++k)
                 {
@@ -1191,8 +1213,8 @@ const SampleMaker sampleMakers[] =
                 }
             }
         }
-        t.warm (1.3f);
-        t.room (Room::hall, 2.6, 0.75, 0.1, 0.0, 0.5, 0.85);
+        t.warm (1.3f, 0.06f);
+        t.room (Room::hall, 3.0, 0.8, -0.15, 0.0, 0.6, 0.85);
         return t.finish (60, 0.05, 0.4);
     } },
     { "Field At Dusk", []
@@ -1203,13 +1225,16 @@ const SampleMaker sampleMakers[] =
         t.eq (Type::highPass, 95.0, 0.5);
         sweep (t, st::dsp::SvfMode::lowPass, 0.9, [] (double s) { return 430.0 * std::exp2 (1.0 * wander (312, 0, s / 6.0) + 0.3 * wander (312, 1, 3.0 * s / 6.0)); });
         Take leaves (6.0);
-        hiss (leaves, 313, 1.0f, [] (double s) { return 0.08 * std::pow (juce::jmax (0.0, 0.45 + 0.6 * wander (312, 0, s / 6.0 - 0.02)), 2.0) * (0.75 + 0.25 * wander (314, 0, 7.0 * s / 6.0)); });
-        leaves.eq (Type::bandPass, 5200.0, 0.5);
+        hiss (leaves, 313, 1.0f, [] (double s) { return 0.07 * std::pow (juce::jmax (0.0, 0.45 + 0.6 * wander (312, 0, s / 6.0 - 0.02)), 2.0) * (0.75 + 0.25 * wander (314, 0, 7.0 * s / 6.0)); });
+        leaves.eq (Type::bandPass, 2300.0, 0.5);
         t.add (leaves, 1.0f);
+        // a long way off something hums: C and its fifth, never quite there
+        static constexpr double hum[] = { 0.5, 0.75, 1.0, 1.5, 2.0, 3.0 };
+        for (int k = 0; k < 6; ++k) breathe (t, kC4 * hum[k] * std::exp2 ((chance (317, k) - 0.5) * 8.0 / 1200.0), 1.2 + 0.6 * hum[k], 1.4 * (chance (318, k) - 0.5), (std::uint32_t) (3190 + k), [k] (double s) { return 0.05 / std::pow (0.6 + hum[k], 0.8) * std::pow (0.55 + 0.45 * wander (319, k, s / 6.0), 1.5); });
         Rng rng (315);
         for (int c = 0; c < 4; ++c)                             // crickets, each with its own song
         {
-            const double hz = rng.in (3900.0, 5300.0), every = rng.in (0.52, 0.95), pulse = rng.in (0.026, 0.036), pan = rng.in (-0.95, 0.95), level = c == 0 ? 0.055 : rng.in (0.012, 0.03);
+            const double hz = rng.in (2700.0, 3900.0), every = rng.in (0.52, 0.95), pulse = rng.in (0.026, 0.036), pan = rng.in (-0.95, 0.95), level = c == 0 ? 0.03 : rng.in (0.007, 0.017);
             const int pulses = 3 + c % 3;
             for (double s = rng.in (0.05, every); s < 5.8; s += every * rng.in (0.96, 1.05))
                 for (int k = 0; k < pulses; ++k)
@@ -1225,33 +1250,36 @@ const SampleMaker sampleMakers[] =
                     }
                 }
         }
-        for (int k = 0; k < 26; ++k) ring (t, rng.in (0.1, 5.7), rng.in (900.0, 3400.0), rng.in (0.003, 0.012), 0.04 * rng.uni(), rng.in (-0.9, 0.9), 0.8);     // twigs
-        t.warm (1.1f);
+        for (int k = 0; k < 26; ++k) ring (t, rng.in (0.1, 5.7), rng.in (600.0, 2200.0), rng.in (0.004, 0.014), 0.035 * rng.uni(), rng.in (-0.9, 0.9), 0.8);     // twigs
+        t.warm (1.1f, 0.05f);
         t.room (Room::ambience, 0.9, 0.8, -0.1, 14.0, 0.35);
         return t.finish (60, 0.2, 0.3);
     } },
     { "Rain Glass", []
     {
         Take t (5.5);
-        hiss (t, 321, 1.0f, [] (double s) { return 0.02 * (0.85 + 0.2 * wander (322, 0, s / 5.5)); });
-        t.eq (Type::highPass, 1100.0, 0.6);
-        t.eq (Type::lowPass, 7500.0, 0.6);
+        hiss (t, 321, 1.0f, [] (double s) { return 0.014 * (0.85 + 0.2 * wander (322, 0, s / 5.5)); });
+        t.eq (Type::highPass, 500.0, 0.6);
+        t.eq (Type::lowPass, 3600.0, 0.6);
+        // the bottles hum along when the drops keep coming
+        static constexpr double hum[] = { 1, 1.5, 2, 3, 4, 5 };
+        for (int k = 0; k < 6; ++k) breathe (t, kC4 * hum[k], 1.0 + 0.6 * hum[k], 1.5 * (chance (324, k) - 0.5), (std::uint32_t) (3250 + k), [k] (double s) { return 0.012 / std::pow (hum[k], 0.7) * (0.6 + 0.6 * wander (326, k, s / 5.5)); });
         Rng rng (323);
-        static constexpr double bottle[] = { 4, 5, 6, 8, 9, 10, 12, 15 };
+        static constexpr double bottle[] = { 2, 3, 4, 5, 6, 8, 9, 12 };
         for (double s = 0.02; s < 5.0; s += 0.008 + 0.085 * rng.uni())
         {
             const double size = std::pow (rng.uni(), 2.5), pan = rng.in (-0.95, 0.95);
-            if (rng.uni() < 0.3f)                               // on glass
+            if (rng.uni() < 0.45f)                              // on glass
             {
-                const double hz = kC4 * bottle[(size_t) (rng.uni() * 7.99f)] * std::exp2 (rng.in (-12.0, 12.0) / 1200.0), level = 0.05 + 0.2 * size, long60 = rng.in (0.15, 0.7);
+                const double hz = kC4 * bottle[(size_t) (rng.uni() * 7.99f)] * std::exp2 (rng.in (-12.0, 12.0) / 1200.0), level = 0.05 + 0.2 * size, long60 = rng.in (0.25, 1.1);
                 ring (t, s, hz, long60, level, pan);
-                ring (t, s, hz * 2.71, 0.4 * long60, 0.35 * level, pan);
-                ring (t, s, hz * 4.95, 0.2 * long60, 0.16 * level, pan);
+                ring (t, s, hz * 2.71, 0.35 * long60, 0.28 * level, pan);
+                ring (t, s, hz * 4.95, 0.15 * long60, 0.08 * level, pan);
             }
             else                                                // into water: the bubble rises in pitch as it closes
             {
-                const double from = rng.in (700.0, 2900.0), rise = rng.in (0.15, 0.6), t60 = rng.in (0.03, 0.11);
-                const auto [gl, gr] = placed (pan, 0.04 + 0.22 * size);
+                const double from = rng.in (420.0, 1900.0), rise = rng.in (0.15, 0.6), t60 = rng.in (0.035, 0.13);
+                const auto [gl, gr] = placed (pan, 0.03 + 0.18 * size);
                 const int at = (int) (s * kRate), n = juce::jmin (t.size() - at, (int) (1.2 * t60 * kRate));
                 double phase = 0.0;
                 for (int i = 0; i < n; ++i)
@@ -1264,8 +1292,8 @@ const SampleMaker sampleMakers[] =
                 }
             }
         }
-        t.warm (0.9f);
-        t.room (Room::chamber, 1.8, 0.6, 0.1, 8.0, 0.4);
+        t.warm (0.9f, 0.06f);
+        t.room (Room::chamber, 2.2, 0.7, -0.15, 8.0, 0.5);
         return t.finish (60, 0.03, 0.4);
     } },
     { "Singing Bowl", []

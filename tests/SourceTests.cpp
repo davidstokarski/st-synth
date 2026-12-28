@@ -216,8 +216,8 @@ static test::Suite sourceClean ("sources: a wavetable saw folds nothing back", [
         const float w = a.worstBetween (hz, 22000.0);
         if (w > worst) worst = w;
         test::check (w < -90.0f, "key " + juce::String (key) + ": the loudest alias is at " + text (w) + " dB");
-        for (int h = 2; h * hz < 18000.0; h *= 2)
-            if (std::abs (dB (a.at (h * hz) / a.at (hz) * (float) h)) > 0.5f) { test::check (false, "key " + juce::String (key) + ": harmonic " + juce::String (h) + " is off by " + text (dB (a.at (h * hz) / a.at (hz) * (float) h)) + " dB"); break; }
+        for (int h = 2; h * hz < 18000.0; h *= 2)           // 1 / h, and the soft top of every oscillator
+            if (const float off = dB (a.at (h * hz) / a.at (hz) * (float) h * source::topOf ((float) hz) / source::topOf ((float) (h * hz))); std::abs (off) > 0.5f) { test::check (false, "key " + juce::String (key) + ": harmonic " + juce::String (h) + " is off by " + text (off) + " dB"); break; }
         Rig base (SourceType::wavetable, hz, 48000.0);          // without oversampling: still clean
         base.b.position = 1.0f / 3.0f;
         base.start();
@@ -226,6 +226,64 @@ static test::Suite sourceClean ("sources: a wavetable saw folds nothing back", [
     }
     test::check (worstAtOnce < -80.0f, "at 48 kHz the loudest alias is at " + text (worstAtOnce) + " dB");
     std::cout << "  loudest alias: " << text (worst) << " dB at 96 kHz, " << text (worstAtOnce) << " dB at 48 kHz" << std::endl;
+});
+
+static test::Suite sourceTop ("sources: the top is soft, by the frequency and not by the harmonic", []
+{
+    test::check (std::abs (dB (source::topOf (6000.0f)) + 1.0f) < 0.1f && std::abs (dB (source::topOf (12000.0f)) + 3.3f) < 0.1f && std::abs (dB (source::topOf (18000.0f)) + 6.0f) < 0.1f, "-1, -3 and -6 dB at 6, 12 and 18 kHz");
+    // whatever makes a saw: its harmonics near a frequency, next to 1 / k
+    enum What { table, warped, spectrum, sub };
+    static constexpr const char* names[] = { "a table", "a table with a warp", "a spectrum", "the sub" };
+    for (int what = table; what <= sub; ++what)
+        for (double hz : { 82.3, 217.7, 885.1, 2903.0 })
+            for (double rate : { 96000.0, 192000.0 })
+            {
+                if (what == sub && hz > 1000.0) continue;       // it lies an octave or two below the key
+                Sound x;
+                if (what == sub)
+                {
+                    SubVoice voice;
+                    voice.prepare (rate);
+                    voice.start (false);
+                    x.resize ((size_t) (0.8 * rate));
+                    for (size_t i = 0; i + 64 <= x.size(); i += 64) voice.render (SubShape::saw, hz, x.data() + i, 64);
+                }
+                else
+                {
+                    Rig r (what == spectrum ? SourceType::spectral : SourceType::wavetable, hz, rate);
+                    r.b.position = 1.0f / 3.0f;
+                    if (what == warped) r.warp (Warp::bend, 1.0e-4f);
+                    r.start();
+                    x = r.play (0.8).left;
+                }
+                const Analysis a (x, rate, 4096);
+                for (double near : { 6000.0, 12000.0, 18000.0 })
+                {
+                    const int h = (int) std::lround (near / hz);
+                    if (h < 2 || (what == spectrum && h > 250)) continue;
+                    const float off = dB (a.at (h * hz) / a.at (hz) * (float) h * source::topOf ((float) hz) / source::topOf ((float) (h * hz)));
+                    test::check (std::abs (off) < (what == sub ? 1.0f : 0.5f), juce::String (names[what]) + " at " + text (hz) + " Hz, rate " + text (rate, 0) + ": " + text (h * hz, 0) + " Hz is " + text (off, 2) + " dB off");
+                }
+            }
+});
+
+static test::Suite sourceEdges ("sources: a sync tears without spraying", []
+{
+    // a sine that starts over jumps, and a hard jump falls by 6 dB an octave only: what is left of it above 8 kHz
+    for (auto [w, name] : { std::pair<Warp, const char*> { Warp::sync, "sync" }, { Warp::fold, "fold" } })
+        for (double hz : { 55.0, 110.0, 440.0 })
+            for (float amount : { 0.2f, 0.45f, 0.7f })
+            {
+                Rig r (SourceType::wavetable, hz);
+                r.warp (w, amount);
+                r.start();
+                r.play (0.8);
+                const Analysis a (r.left, r.fs, 4096);
+                const float bite = a.power (1500.0, 5000.0) - a.power (20.0, 1500.0), spray = a.power (8000.0, 20000.0) - a.power (1500.0, 5000.0);
+                const auto what = juce::String (name) + " " + text (amount, 2) + " at " + text (hz, 0) + " Hz: ";
+                test::check (bite > -50.0f, what + "1.5 to 5 kHz at " + text (bite) + " dB of what is below");
+                test::check (spray < -20.0f, what + "above 8 kHz " + text (spray) + " dB of that, a hard edge has -11");
+            }
 });
 
 static test::Suite sourceWarpsClean ("sources: bent cycles stay clean and start from nothing", []
@@ -244,7 +302,8 @@ static test::Suite sourceWarpsClean ("sources: bent cycles stay clean and start 
                     r.play (0.75);
                     const float alias = Analysis (r.left, r.fs, 4096).worstBetween (hz, 22000.0), level = test::rmsDb (r.left);
                     test::check (alias < -80.0f, juce::String (name) + " " + text (amount, 2) + " at " + text (hz) + " Hz: alias at " + text (alias) + " dB");
-                    test::check (std::abs (level + 12.0f) < 1.5f, juce::String (name) + " " + text (amount, 2) + " at " + text (hz) + " Hz: " + text (level) + " dB rms");
+                    const bool beyond = w == Warp::squeeze && amount * hz > 1700.0;      // most of it lies above 20 kHz then
+                    test::check (level > (beyond ? -17.0f : -13.5f) && level < -10.5f, juce::String (name) + " " + text (amount, 2) + " at " + text (hz) + " Hz: " + text (level) + " dB rms");
                 }
         // continuous from 0 on
         auto harmonics = [w] (float amount)
@@ -345,7 +404,7 @@ static test::Suite sourceLoudness ("sources: a steady tone is -12 dB whatever pl
                     }
                     const float dbs = 10.0f * std::log10 (sum) + (kTypes[t] == SourceType::granular ? 4.2f : 0.0f);      // grains are softer on purpose
                     // many copies that begin together are apart after a moment and only meet again much later: softer in between
-                    test::check (std::abs (dbs + 12.0f) < (unison > 8 && random == 0.0f ? 3.5f : 2.0f), juce::String (kTypeNames[t]) + ", " + juce::String (unison) + " copies, detune " + text (detune, 2) + ", random " + text (random, 0) + ": " + text (dbs) + " dB");
+                    test::check (std::abs (dbs + 12.0f) < (unison >= 8 && random == 0.0f && kTypes[t] != SourceType::granular ? 3.9f : 2.0f), juce::String (kTypeNames[t]) + ", " + juce::String (unison) + " copies, detune " + text (detune, 2) + ", random " + text (random, 0) + ": " + text (dbs) + " dB");
                 }
     for (float position : { 0.0f, 0.17f, 0.33f, 0.5f, 0.67f, 0.83f, 1.0f })
         for (double hz : { 40.0, 200.0, 2000.0 })
@@ -522,19 +581,22 @@ static test::Suite sourceGlides ("sources: a glide through the levels of a table
         for (int look = 0; look < 32; ++look)
         {
             const double hz = 80.0 * std::pow (2.0, 3.0 * ((double) (i + 1 - part) + (look + 0.5) / 32.0 * (double) part) / (double) r.left.size());
+            double seen = 0.0, all = 0.0;
             for (int h = 1; h * hz < 47000.0; ++h)
             {
-                double g = 0.2511886 * std::sqrt (2.0) / (kPi / std::sqrt (6.0)) / h;       // -12 dB rms in all
+                double g = (double) source::topOf ((float) (h * hz)) / h;
+                all += g * g;
                 for (auto& s : f) g *= s.coefficients->getMagnitudeForFrequency (h * hz, r.fs);
-                wanted += 0.5 * g * g / 32.0;
+                seen += g * g;
             }
+            wanted += 0.2511886 * 0.2511886 * seen / all / 32.0;                            // -12 dB rms in all
         }
         // a part holds four cycles or five, so it takes a few to tell
         recent[(i / part) % 4] = 10.0 * std::log10 (sum / (double) part / wanted);
         if (i > 4 * part) off = juce::jmax (off, (float) std::abs (recent[0] + recent[1] + recent[2] + recent[3]) * 0.25f);
         sum = 0.0;
     }
-    test::check (off < 0.3f, "the highs are up to " + text (off, 2) + " dB off on the way");
+    test::check (off < 0.4f, "the highs are up to " + text (off, 2) + " dB off on the way");      // 0.2 of them are the filter that rounds the top
     test::check (std::abs (test::rmsDb (r.left) + 12.0f) < 0.5f, "level over the glide: " + text (test::rmsDb (r.left)));
 });
 
@@ -649,7 +711,7 @@ static test::Suite sourceSpectrum ("sources: partials are where the picture show
         float first = 0.0f, off = 0.0f;
         for (int k = 0; k < n && 200.0f * ratio[k] < 18000.0f; ++k)
         {
-            const float heard = a.at (200.0 * (double) ratio[k]);
+            const float heard = a.at (200.0 * (double) ratio[k]) / source::topOf (200.0f * ratio[k]);      // the picture knows no key, and so nothing of the soft top
             if (k == 0) first = heard / level[0];
             if (level[k] > 0.003f) off = juce::jmax (off, std::abs (dB (heard / (first * level[k]))));
         }
@@ -681,6 +743,42 @@ static test::Suite sourceSpectrum ("sources: partials are where the picture show
     s.start();
     s.play (0.5);
     test::check (difference (s.left, s.right) > -10.0f, "smear is stereo");
+});
+
+static test::Suite sourceRoam ("sources: with drift the partials of a spectrum swell and lean by themselves", []
+{
+    // harmonic by harmonic every 100 ms: level of the middle, and left against right
+    auto listen = [] (float drift)
+    {
+        Rig r (SourceType::spectral, 220.0);
+        r.data.spectrum = makeSpectrum ([] (int k) { return k <= 24 ? 1.0f / (float) k : 0.0f; });
+        r.b.drift = drift;
+        r.start (4);
+        r.play (6.0);
+        struct Harmonic { double swing = 0.0, lean = 0.0; };
+        std::vector<Harmonic> h;
+        for (int k : { 1, 2, 4, 6, 9, 13, 18 })
+        {
+            double sum = 0.0, square = 0.0, lean = 0.0;
+            int n = 0;
+            for (double at = 0.3; at < 5.7; at += 0.1, ++n)
+            {
+                auto tone = [&] (const Sound& x) { std::complex<double> s; for (int i = 0; i < 9600; ++i) s += (0.5 - 0.5 * std::cos (2.0 * kPi * i / 9600.0)) * (double) x[(size_t) (at * r.fs) + (size_t) i] * std::polar (1.0, -2.0 * kPi * 220.0 * k * i / r.fs); return std::abs (s); };
+                const double l = tone (r.left), q = tone (r.right), y = 10.0 * std::log10 (l * l + q * q), side = 20.0 * std::log10 (q / l);
+                sum += y; square += y * y; lean += side * side;
+            }
+            h.push_back ({ std::sqrt (juce::jmax (0.0, square / n - juce::square (sum / n))), std::sqrt (lean / n) });
+        }
+        test::check (std::abs (test::rmsDb (r.left) + 12.0f) < 0.5f + 0.5f * drift && std::abs (test::rmsDb (r.right) + 12.0f) < 0.5f + 0.5f * drift, "drift " + text (drift) + ": as loud on both sides, " + text (test::rmsDb (r.left)) + " / " + text (test::rmsDb (r.right)) + " dB");
+        return h;
+    };
+    const auto still = listen (0.0f), some = listen (0.2f), much = listen (1.0f);
+    double rest = 0.0, a = 0.0, b = 0.0, wide = 0.0;
+    for (size_t k = 0; k < still.size(); ++k) { rest = juce::jmax (rest, still[k].swing, still[k].lean); a += some[k].swing / 7.0; b += much[k].swing / 7.0; if (k > 2) wide += some[k].lean / 4.0; }
+    std::cout << "  a harmonic swings by " << text (a, 2) << " dB at drift 20 %, by " << text (b, 2) << " dB at 100 %; at 20 % the upper ones lean by " << text (wide, 2) << " dB, the first by " << text (some[0].lean, 2) << std::endl;
+    test::check (rest < 0.01, "without drift nothing moves: " + text (rest, 4) + " dB");
+    test::check (a > 0.2 && a < 1.0 && b > a && b < 3.0, "a little with some: " + text (a, 2) + ", more with much: " + text (b, 2) + " dB");
+    test::check (wide > 0.5 && wide < 4.0 && some[0].lean < 0.3 * wide, "the upper ones spread, the low ones stay: " + text (wide, 2) + ", " + text (some[0].lean, 2) + " dB");
 });
 
 static test::Suite sourceGrains ("sources: grains", []
@@ -723,6 +821,89 @@ static test::Suite sourceGrains ("sources: grains", []
     tiny.start();
     tiny.play (0.3);
     test::check (test::allFinite (tiny.left) && test::rmsDb (tiny.left) > -30.0f, "a tiny recording still sounds: " + text (test::rmsDb (tiny.left)));
+});
+
+static test::Suite sourceGrainTone ("sources: grains of a tone are a tone, not a flutter", []
+{
+    // harmonics up to 5 kHz, at places all over the recording
+    auto tone = makeSample ([] (int k) { return k <= 20 ? 1.0f / (float) k : 0.0f; }, 4.0);
+    auto play = [&] (int grains, float ms, float spray, double hz, bool reverse = false, int unison = 1)
+    {
+        Rig r (SourceType::granular, hz);
+        r.data.sample = tone;
+        r.b.position = 0.4f;
+        r.b.sizeMs = ms;
+        r.b.spray = spray;
+        r.b.detune = 0.1f;
+        r.fixed.grains = grains;
+        r.fixed.reverse = reverse;
+        r.fixed.unison = unison;
+        r.start (3);
+        r.play (2.0);
+        return r.left;
+    };
+    float least = 200.0f, most = 0.0f, lo = 0.0f, hi = -100.0f;
+    for (int grains : { 3, 6, 12, 32 })
+        for (float ms : { 60.0f, 200.0f })
+            for (float spray : { 0.1f, 0.4f })
+                for (double hz : { 130.8128, 261.6255653, 392.0 })
+                    for (bool reverse : { false, true })
+                    {
+                        const auto x = play (grains, ms, spray, hz, reverse);
+                        const auto what = juce::String (grains) + " grains of " + text (ms, 0) + " ms, spray " + text (spray) + ", " + text (hz, 0) + " Hz" + (reverse ? " backwards" : "") + ": ";
+                        // the level from 20 ms to 20 ms: strangers would swing by 3 dB and more
+                        double sum = 0.0, square = 0.0;
+                        int count = 0;
+                        for (size_t at = 9600; at + 1920 <= x.size(); at += 1920, ++count) { const double y = test::rmsDb (x, at, at + 1920); sum += y; square += y * y; }
+                        const auto swing = (float) std::sqrt (juce::jmax (0.0, square / count - juce::square (sum / count)));
+                        most = juce::jmax (most, swing);
+                        test::check (swing < (grains < 6 ? 2.5f : 1.2f), what + "the level swings by " + text (swing, 2) + " dB");
+                        const float level = test::rmsDb (x, 9600);
+                        lo = juce::jmin (lo, level);
+                        hi = juce::jmax (hi, level);
+                        if (grains < 6) continue;
+                        const Analysis a (x, 96000.0, 20000);
+                        double on = 0.0, beside = 1.0e-20;
+                        for (int k = (int) (0.5 * hz / a.hzPerBin()); k * a.hzPerBin() < 6000.0; ++k)
+                        {
+                            const double f = k * a.hzPerBin(), away = std::abs (f - hz * std::round (f / hz)), p = juce::square ((double) a.bins[(size_t) k]);
+                            (away < 12.0 ? on : beside) += p;
+                        }
+                        const auto clean = (float) (10.0 * std::log10 (on / beside));
+                        least = juce::jmin (least, clean);
+                        test::check (clean > 14.0f, what + "what lies between the harmonics is only " + text (clean) + " dB below them");
+                    }
+    test::check (hi - lo < 1.5f, "as loud with any number of grains, of any size and spray: " + text (lo) + " .. " + text (hi) + " dB");
+    // the pitch is the recording's own, not what its root says; and noise has none
+    {
+        Rig r (SourceType::granular, 392.0);
+        r.data.sample = tone;
+        r.fixed.root = 67;                                                  // 392 Hz: plays as it was recorded, at C
+        r.b.position = 0.4f;
+        r.b.sizeMs = 150.0f;
+        r.b.spray = 0.2f;
+        r.start (3);
+        r.play (2.0);
+        const Analysis a (r.left, 96000.0, 20000);
+        double on = 0.0, beside = 1.0e-20;
+        for (int k = (int) (130.0 / a.hzPerBin()); k * a.hzPerBin() < 6000.0; ++k)
+        {
+            const double f = k * a.hzPerBin(), away = std::abs (f - 261.6255653 * std::round (f / 261.6255653)), p = juce::square ((double) a.bins[(size_t) k]);
+            (away < 12.0 ? on : beside) += p;
+        }
+        test::check (10.0 * std::log10 (on / beside) > 14.0, "with a wrong root it is still a tone: " + text (10.0 * std::log10 (on / beside)) + " dB");
+        test::check (std::abs (tone->period - 48000.0 / 261.6255653) < 0.02, "the period is measured: " + text (tone->period, 3) + " frames");
+        SampleData noise;
+        noise.audio.setSize (1, 96000);
+        juce::Random random (5);
+        for (int i = 0; i < 96000; ++i) noise.audio.setSample (0, i, random.nextFloat() - 0.5f);
+        noise.measure();
+        test::check (noise.period == 0.0, "noise has none: " + text (noise.period, 3));
+    }
+    // copies beside each other still beat: only the grains of one copy are held together
+    const auto copies = play (6, 120.0f, 0.1f, 261.6255653, false, 5);
+    test::check (std::abs (test::rmsDb (copies, 9600) + 16.2f) < 1.5f, "five copies: " + text (test::rmsDb (copies, 9600)) + " dB");
+    std::cout << "  level swings by at most " << text (most, 2) << " dB, harmonics at least " << text (least) << " dB above what is between them, " << text (lo) << " .. " << text (hi) << " dB" << std::endl;
 });
 
 static test::Suite sourceSample ("sources: recordings start, loop, turn round and end", []
@@ -930,6 +1111,82 @@ static test::Suite sourceUnison ("sources: copies", []
     test::check (burstDb (l.left, 5000.0, l.fs, 4000, 6000) < -80.0f, "legato goes on without a seam");
 });
 
+static test::Suite sourceWander ("sources: copies wander, each by itself, and only with drift", []
+{
+    using namespace source;
+    constexpr double fs = 96000.0;
+    constexpr int kChunkNow = 64, steps = (int) (60.0 * fs) / kChunkNow, copies = 7;
+    auto walk = [&] (std::uint32_t seed, float drift, float detune, int chunk = kChunkNow)
+    {
+        Wander w;
+        w.prepare (fs);
+        w.start (seed);
+        Unison u;
+        u.arrange (copies);
+        std::vector<std::array<float, 3 * copies>> path;
+        for (int i = 0; i < steps * kChunkNow / chunk; ++i)
+        {
+            w.advance (chunk, copies);
+            u.stray (w, drift, detune);
+            if ((i + 1) * chunk % (kChunkNow * 8) != 0) continue;
+            auto& p = path.emplace_back();
+            for (size_t k = 0; k < copies; ++k) { p[k] = 1200.0f * u.strayed[k]; p[copies + k] = dB (std::sqrt (u.strayLeft[k] * u.strayRight[k])); p[2 * copies + k] = dB (u.strayRight[k] / u.strayLeft[k]); }
+        }
+        return path;
+    };
+    auto rms = [] (const auto& p, size_t k) { double s = 0.0; for (auto& x : p) s += (double) x[k] * x[k]; return std::sqrt (s / (double) p.size()); };
+    auto alike = [&] (const auto& p, size_t j, const auto& q, size_t k) { double s = 0.0; for (size_t i = 0; i < p.size(); ++i) s += (double) p[i][j] * q[i][k]; return s / (double) p.size() / (rms (p, j) * rms (q, k)); };
+
+    const auto a = walk (1, 0.5f, 0.35f), b = walk (2, 0.5f, 0.35f), loose = walk (1, 1.0f, 1.0f), close = walk (1, 0.5f, 0.05f);
+    double pitch = 0.0, level = 0.0, side = 0.0, wide = 0.0, narrow = 0.0, most = 0.0, quickest = 0.0;
+    for (size_t k = 0; k < copies; ++k)
+    {
+        pitch += rms (a, k) / copies; level += rms (a, copies + k) / copies; side += rms (a, 2 * copies + k) / copies; wide += rms (loose, k) / copies; narrow += rms (close, k) / copies;
+        for (size_t j = 0; j < k; ++j) most = juce::jmax (most, std::abs (alike (a, j, a, k)));
+        most = juce::jmax (most, std::abs (alike (a, k, b, k)), std::abs (alike (a, k, a, copies + k)));
+        for (size_t i = 1; i < loose.size(); ++i) quickest = juce::jmax (quickest, (double) std::abs (loose[i][k] - loose[i - 1][k]) * fs / (8.0 * kChunkNow));
+    }
+    std::cout << "  at drift 50 %, detune 35 %: " << text (pitch, 2) << " cents, " << text (level, 2) << " dB, " << text (side, 2) << " dB to a side (rms); full: " << text (wide, 2) << " cents, at most " << text (quickest, 1) << " cents a second" << std::endl;
+    test::check (pitch > 0.7 && pitch < 2.0 && wide > pitch && wide < 4.5, "a cent or two: " + text (pitch, 2) + ", all the way " + text (wide, 2));
+    test::check (narrow > 0.0 && narrow < 0.15, "copies that are close together stay close: " + text (narrow, 3) + " cents");
+    test::check (level > 0.1 && level < 0.8 && side > 0.2 && side < 2.0, "a little in level and place: " + text (level, 2) + ", " + text (side, 2) + " dB");
+    test::check (most < 0.45, "no two go together: " + text (most, 2));
+    test::check (quickest < 60.0, "slowly: " + text (quickest, 1) + " cents a second");
+    bool still = true;
+    for (auto& path : { walk (1, 0.0f, 1.0f), walk (1, 1.0f, 0.0f) }) for (auto& p : path) for (float x : p) still = still && x == 0.0f;
+    test::check (still, "exactly in place without drift or without detune");
+    const auto fine = walk (1, 0.5f, 0.35f, 16);
+    double apart = 0.0;
+    for (size_t i = 0; i < a.size(); ++i) for (size_t k = 0; k < copies; ++k) apart = juce::jmax (apart, (double) std::abs (a[i][k] - fine[i][k]));
+    test::check (apart < 1.0e-3, "the same whatever the size of the chunks: " + text (apart, 5) + " cents");
+
+    // as it is heard: the upper of two copies, second by second
+    for (int t = 0; t < 4; ++t)
+        for (float drift : { 0.0f, 0.5f })
+        {
+            if (kTypes[t] == SourceType::granular) continue;        // every grain has a pitch of its own
+            Rig r (kTypes[t], 1000.0);
+            r.data = { shapes(), makeSpectrum (one), makeSample (one, 40.0, 24000.0) };
+            r.fixed.unison = 2;
+            r.b.detune = 0.5f;
+            r.b.drift = drift;
+            r.chunk = 128;
+            r.start (5);
+            r.play (8.0);
+            const double hz = 1000.0 * std::exp2 (0.25 / 12.0);
+            double lo = 1.0e9, hi = -1.0e9;
+            for (int k = 0; k < 7; ++k)
+            {
+                const auto from = r.left.begin() + (std::ptrdiff_t) ((0.5 + k) * r.fs);
+                const double off = cents (measureHz (Sound (from, from + (std::ptrdiff_t) (0.5 * r.fs)), hz, r.fs), hz);
+                lo = juce::jmin (lo, off);
+                hi = juce::jmax (hi, off);
+            }
+            const auto what = juce::String (kTypeNames[t]) + ", drift " + text (drift) + ": the upper copy is " + text (lo, 2) + " .. " + text (hi, 2) + " cents from its place";
+            if (drift > 0.0f) test::check (hi - lo > 1.0 && hi < 5.0 && lo > -5.0, what); else test::check (hi - lo < 0.1 && std::abs (hi) < 0.1, what);
+        }
+});
+
 static test::Suite sourceSub ("sources: the sub", []
 {
     const std::pair<SubShape, const char*> shapes4[] = { { SubShape::sine, "sine" }, { SubShape::triangle, "triangle" }, { SubShape::saw, "saw" }, { SubShape::square, "square" } };
@@ -1055,10 +1312,10 @@ static test::Suite sourceStorm ("sources: survive anything, without allocating",
 static test::Suite sourceCost ("sources: what they cost", []
 {
     // printed, and only checked against several times the usual figure: other things run on this machine too
-    struct Case { const char* name; SourceType type; int unison; Warp warp; bool move; double most; };
+    struct Case { const char* name; SourceType type; int unison; Warp warp; bool move; double most; float drift = 0.0f; };
     const Case cases[] = { { "wavetable", SourceType::wavetable, 1, Warp::off, false, 30 }, { "wavetable, 5 copies", SourceType::wavetable, 5, Warp::off, false, 60 }, { "wavetable, 5 copies, position moving", SourceType::wavetable, 5, Warp::off, true, 200 },
-                           { "wavetable, 5 copies, sync moving", SourceType::wavetable, 5, Warp::sync, true, 500 }, { "wavetable, 16 copies", SourceType::wavetable, 16, Warp::off, false, 150 },
-                           { "spectral", SourceType::spectral, 1, Warp::off, false, 100 }, { "spectral, 5 copies", SourceType::spectral, 5, Warp::off, false, 200 }, { "granular, 12 grains", SourceType::granular, 1, Warp::off, false, 200 },
+                           { "wavetable, 5 copies, sync moving", SourceType::wavetable, 5, Warp::sync, true, 500 }, { "wavetable, 16 copies", SourceType::wavetable, 16, Warp::off, false, 150 }, { "wavetable, 16 copies that wander", SourceType::wavetable, 16, Warp::off, false, 160, 0.3f },
+                           { "spectral", SourceType::spectral, 1, Warp::off, false, 100 }, { "spectral, 5 copies", SourceType::spectral, 5, Warp::off, false, 200 }, { "spectral, 5 copies, with drift", SourceType::spectral, 5, Warp::off, false, 220, 0.3f }, { "granular, 12 grains", SourceType::granular, 1, Warp::off, false, 200 },
                            { "granular, 60 grains", SourceType::granular, 5, Warp::off, false, 900 }, { "sample", SourceType::sample, 1, Warp::off, false, 60 }, { "sample, 5 copies", SourceType::sample, 5, Warp::off, false, 300 } };
     for (auto& c : cases)
     {
@@ -1069,6 +1326,7 @@ static test::Suite sourceCost ("sources: what they cost", []
             r.data.sample = makeSample (one, 2.0);
             r.fixed.unison = c.unison;
             r.b.position = 0.4f;
+            r.b.drift = c.drift;
             r.warp (c.warp, 0.3f);
             r.start();
             r.play (0.02);

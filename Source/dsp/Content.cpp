@@ -118,6 +118,36 @@ struct Course
         return std::abs (std::log2 (period[i] / period[i - 1])) > 0.08 ? (u < 0.5 ? period[i - 1] : period[i]) : period[i - 1] + (period[i] - period[i - 1]) * u;
     }
 };
+/** The one period most places of a recording agree on, 0 if they do not. Several notes together have one as well: the time after which all
+    of them come round. A place that hears an octave or a twelfth of it counts for it. */
+double commonPeriod (const std::vector<float>& x, double fs)
+{
+    constexpr int kPlaces = 24;
+    PitchFinder finder (x, fs);
+    std::array<Pitch, kPlaces> found;
+    float loudest = 0.0f;
+    for (size_t i = 0; i < found.size(); ++i) { found[i] = finder.at (((double) i + 0.5) * (double) x.size() / kPlaces); loudest = juce::jmax (loudest, found[i].level); }
+    if (loudest < 1.0e-5f) return 0.0;
+    int sounding = 0, most = 0;
+    double best = 0.0;
+    auto counts = [&] (const Pitch& p) { return p.period > 0.0 && p.clarity > 0.45f && p.level >= 0.02f * loudest; };
+    for (auto& p : found) sounding += p.level >= 0.02f * loudest;
+    for (auto& goal : found)
+    {
+        if (! counts (goal)) continue;
+        int agree = 0;
+        double sum = 0.0;
+        for (auto& p : found)
+            if (const double times = counts (p) ? std::round (goal.period / p.period) : 0.0; times >= 1.0 && times <= 4.0 && std::abs (p.period * times / goal.period - 1.0) < 0.006)
+            {
+                ++agree;
+                sum += p.period * times;
+            }
+        if (agree > most || (agree == most && sum / agree < 0.9 * best)) { most = agree; best = sum / agree; }
+    }
+    return most >= juce::jmax (1, (sounding + 1) / 2) ? best : 0.0;
+}
+
 Course follow (const std::vector<float>& x, double fs)
 {
     Course c;
@@ -301,7 +331,9 @@ void SampleData::measure()
 {
     const int n = length(), channels = audio.getNumChannels();
     loudness = {};
+    period = 0.0;
     if (n <= 0 || channels <= 0) return;
+    if (sampleRate > 0.0) period = commonPeriod (monoOf (audio), sampleRate);
     loudness.cell = juce::jlimit (1, juce::jmax (1, n), (int) (0.005 * sampleRate));
     const int cells = (n + loudness.cell - 1) / loudness.cell;
     loudness.power.assign (1, 0.0);

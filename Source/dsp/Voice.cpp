@@ -313,12 +313,14 @@ void Voice::move (const Frame& f, int n, Motion& m, float* knots) noexcept
     const double seconds = (double) n / f.rate;
     f.matrix.apply (f.base, f.knobs, m.sources, m.swing, target::firstEnv, target::firstBlend, values);     // times and rates follow what was last read
 
-    const float stretch = s.voice.drift > 0.0f ? std::exp2 (0.4f * s.voice.drift * (2.0f * dice (seed, 1) - 1.0f)) : 1.0f;
+    // with drift no two notes have the same envelope: each is a little faster or slower as a whole, and each stage by itself
+    const float drift = s.voice.drift, stretch = 0.22f * (2.0f * dice (seed, 1) - 1.0f);
     for (int e = 0; e < kNumEnvs; ++e)
     {
         auto at = [&] (target::EnvT t) { return values[(size_t) target::env (e, t)]; };
-        const Envelope::Times times { at (target::attack) * stretch, at (target::hold), at (target::decay) * stretch, at (target::sustain) * 0.01f,
-                                      at (target::release) * stretch, s.envs[(size_t) e] };
+        auto off = [&] (int stage) { return drift > 0.0f ? (float) st::dsp::quickExp2 ((double) (drift * (stretch + 0.16f * (2.0f * dice (seed, 100 + 4 * e + stage) - 1.0f)))) : 1.0f; };
+        const Envelope::Times times { at (target::attack) * off (0), at (target::hold), at (target::decay) * off (1), at (target::sustain) * 0.01f,
+                                      at (target::release) * off (2), s.envs[(size_t) e] };
         auto& env = m.envs[(size_t) e];
         if (e > 0 || n == 0) { m.sources[(size_t) (srcEnv + e)] = env.advance (times, n); continue; }
 
@@ -396,7 +398,7 @@ void Voice::read (const Frame& f, int n, Motion& m, Flow& out) noexcept
     {
         common += (double) (drift * (0.05f * (2.0f * dice (seed, 2) - 1.0f) + 0.04f * slowRandom (reseed (seed, 1), m.seconds, 0.7)));
         // in steps of 5 ms, far too small to hear: a filter that stands still in between costs less
-        cutoffDrift = drift * (0.15f * (2.0f * dice (seed, 3) - 1.0f) + 0.1f * slowRandom (reseed (seed, 2), std::floor (m.seconds * 200.0) * 0.005, 0.5));
+        cutoffDrift = drift * (0.2f * (2.0f * dice (seed, 3) - 1.0f) + 0.12f * slowRandom (reseed (seed, 2), std::floor (m.seconds * 200.0) * 0.005, 0.5));
     }
 
     // ---- how loud each source is
@@ -522,6 +524,7 @@ SourceBlock VoiceSound::block (int source, const Settings& s, const ContentSet* 
     b.hz = (double) f.hz;
     b.position = f.position; b.detune = f.detune; b.blend = f.blend; b.phase = f.phase; b.spray = f.spray;
     b.warp1 = f.warp1; b.warp2 = f.warp2; b.sizeMs = f.sizeMs;
+    b.drift = s.voice.drift;
     return b;
 }
 

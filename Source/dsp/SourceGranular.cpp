@@ -2,7 +2,12 @@
 #include "SourceTap.h"
 
 /*  Grains: short windowed pieces of a recording around a place in it. Each keeps what it was given when it began (place, length,
-    pan, its share of the pitch) and only follows the note's pitch, so nothing that is turned can click. */
+    pan, its share of the pitch) and only follows the note's pitch, so nothing that is turned can click.
+
+    A tone cut into pieces that begin anywhere in its period is no tone any more: the pieces fight each other, it flutters and hisses. So
+    every copy has a clock that runs through the period of the recording, and a grain begins at the place nearest to the one it was given
+    where the recording is at that point of its period. A recording without a pitch is cut anywhere. Pieces that agree are louder than
+    strangers, by how much depends on the recording, so the sum is looked at now and then and brought to its level. */
 
 namespace stsynth::source
 {
@@ -23,6 +28,8 @@ namespace
         return b + four (0.5f) * u * (c - a + u * (four (2.0f) * a - four (5.0f) * b + four (4.0f) * c - d + u * (four (3.0f) * (b - c) + d - a)));
     }
 
+    constexpr double kInStep = 2.0;                         // periods, for recordings with something faint an octave below their pitch
+    constexpr double kLookSeconds = 0.02;                   // from one look at how loud the grains are together to the next
     constexpr float kOne = 131072.0f;                       // places within a chunk: 1 / 2^17 of a frame
 
     /** Samples first .. last of a grain, added. */
@@ -67,6 +74,9 @@ namespace
         }
     };
 
+    /** Frames in which the clock of a copy goes round; 0 = its grains are strangers. */
+    double roundOf (const SampleData& d) noexcept { const double round = kInStep * d.period; return (double) d.length() > 4.0 * round ? round : 0.0; }
+
     /** How long a grain lasts, output samples: no longer than the recording does. `pitch` on top of the note's. */
     double lasts (const Chunk& c, const SampleData& d, double rate, float t, double pitch) noexcept
     {
@@ -100,10 +110,57 @@ void GranularVoice::start (const Chunk& c, const SampleData& d, const Unison& un
     turn = (int) (random.next() % (std::uint32_t) unison.count);
     faded = 0;
     frames = d.length();
+    // the copies are strangers to each other even when nothing is random, as grains are: together at first they would leave a hole behind
+    std::array<float, kMaxUnison> cycles, gl, gr;
+    for (size_t u = 0; u < clock.size(); ++u) { cycles[u] = c.phase.to + (u == 0 ? c.fixed->randomPhase : 1.0f) * random.unit(); clock[u] = (double) cycles[u] * d.period; }
+    unison.weigh (c.blend.to, gl.data(), gr.data());
+    inStep.begin (cycles.data(), gl.data(), unison.count);
     // as if it had been running: all the grains are there at once, each at another place in its window
     const int sounding = juce::jlimit (1, kGrains, c.fixed->grains * unison.count);
     for (int k = 0; k < sounding; ++k) spawn (c, d, unison, random, 1.0f, 0, ((float) k + 0.2f + 0.3f * random.unit()) / (float) sounding);
     wait = lasts (c, d, rate, 1.0f, 1.0) / sounding * 0.6;
+    power = together (c, d, unison.count, 0);
+    gain = roundOf (d) > 0.0 ? inStep.gain / std::sqrt (power) : 1.0f;
+    gainStep = 0.0f;
+    untilLook = (int) (kLookSeconds * rate);
+}
+
+/** Power of the grains of each copy together, `ahead` samples into the chunk, as part of what it would be if they were strangers: from a
+    few points over the time in which the recording's period comes back. Copies among each other may beat as they like. */
+float GranularVoice::together (const Chunk& c, const SampleData& d, int copies, int ahead) const noexcept
+{
+    constexpr int kLooks = 24;
+    const int length = d.length();
+    const float* const x0 = d.audio.getReadPointer (0);
+    const float* const x1 = d.audio.getNumChannels() > 1 ? d.audio.getReadPointer (1) : x0;
+    const double hz = c.hzFrom + (c.hzTo - c.hzFrom) * (double) ahead / juce::jmax (1, c.n), speed = hz / rootHz (c) * d.sampleRate / rate;
+    const double apart = roundOf (d) / kLooks;
+    if (apart <= 0.0) return 1.0f;
+    float all = 1.0e-12f, each = 1.0e-12f;
+    for (int u = 0; u < copies; ++u)
+    {
+        std::array<float, kLooks> l {}, r {};
+        int count = 0;
+        for (const auto& g : grains)
+        {
+            const float t = g.t + g.tStep * (float) (ahead - g.wait);
+            if (! g.on || g.copy != u || g.wait > ahead || t >= 1.0f) continue;
+            ++count;
+            const float w = lane (hann (four (t)), 0), gl = w * g.left, gr = w * g.right;
+            const double from = g.at + 0.5 + juce::jmin (64.0, speed * (double) g.pitch) * (double) g.speed * (ahead - g.wait), by = apart * (double) (g.pitch * g.speed);
+            for (int k = 0; k < kLooks; ++k)
+            {
+                const double at = from + by * k;
+                if (at < 0.0 || at >= (double) length) continue;
+                const float a = gl * x0[(int) at], b = gr * x1[(int) at];
+                l[(size_t) k] += a;
+                r[(size_t) k] += b;
+                each += a * a + b * b;
+            }
+        }
+        if (count > 0) for (size_t k = 0; k < (size_t) kLooks; ++k) all += l[k] * l[k] + r[k] * r[k];
+    }
+    return juce::jlimit (0.5f, 64.0f, all / each);
 }
 
 void GranularVoice::spawn (const Chunk& c, const SampleData& d, const Unison& unison, Random& random, float t, int from, float window) noexcept
@@ -117,7 +174,9 @@ void GranularVoice::spawn (const Chunk& c, const SampleData& d, const Unison& un
     if (++turn >= unison.count) turn = 0;
     const auto u = (size_t) turn;
 
-    g->pitch = (float) (unison.ratio (turn, detune) * quickExp2 (random.swing() * spray * detune * detune * (1.0 / 12.0)));
+    // a hair to one side in pitch, more when the copies are far apart
+    g->copy = turn;
+    g->pitch = (float) (unison.ratio (turn, detune) * quickExp2 (random.swing() * ((double) (spray * detune * detune) * (1.0 / 12.0) + 0.003 * (double) std::sqrt (spray))));
     const double hz = c.hzFrom + (c.hzTo - c.hzFrom) * (double) t, speed = juce::jmin (64.0, hz / rootHz (c) * d.sampleRate / rate * g->pitch);
     const int length = d.length();
     const double samples = lasts (c, d, rate, t, (double) g->pitch);
@@ -127,6 +186,18 @@ void GranularVoice::spawn (const Chunk& c, const SampleData& d, const Unison& un
     if (place > room) place = juce::jmax (0.0, 2.0 * room - place);
     const bool reverse = c.fixed->reverse;
     g->at = reverse ? place + span * (1.0 - (double) window) : place + span * (double) window;
+    if (const double period = roundOf (d); period > 0.0)
+    {
+        // to where the recording is as far in its period as this copy is now
+        const double steady = c.hzFrom / rootHz (c) * d.sampleRate / rate, moving = c.n > 0 ? 0.5 * (c.hzTo - c.hzFrom) / rootHz (c) * d.sampleRate / rate * from / c.n : 0.0;
+        const double now = (clock[u] + (steady + moving) * unison.ratio (turn, detune) * from) * (reverse ? -1.0 : 1.0);
+        double by = now - g->at;
+        by -= period * std::round (by / period);
+        if (place + by < 0.0) by += period;
+        if (place + by > room) by -= period;
+        g->at += by;
+        place += by;
+    }
     g->t = window;
     g->tStep = (float) (1.0 / samples);
     g->speed = reverse ? -1.0f : 1.0f;
@@ -134,10 +205,10 @@ void GranularVoice::spawn (const Chunk& c, const SampleData& d, const Unison& un
 
     // strangers add up by power: 3/8 is the mean square of the window
     const float sounding = (float) juce::jlimit (1, kGrains, c.fixed->grains * unison.count);
-    const float gain = levelAt (d.loudness, place, span, std::sqrt ((float) unison.count / (0.375f * sounding)));
-    const float angle = random.swing() * spray * blend * (kPi1 * 0.25f), co = std::cos (angle), si = std::sin (angle);      // a little to one side
-    g->left = gain * gl[u] * (co - si);
-    g->right = gain * gr[u] * (co + si);
+    const float loud = levelAt (d.loudness, place, span, std::sqrt ((float) unison.count / (0.375f * sounding)));
+    const float angle = random.swing() * (0.55f * spray + 0.35f * std::sqrt (spray)) * blend * (kPi1 * 0.25f), co = std::cos (angle), si = std::sin (angle);      // a little to one side
+    g->left = loud * gl[u] * (co - si);
+    g->right = loud * gr[u] * (co + si);
     g->id = ++born;
     g->on = true;
 }
@@ -159,6 +230,24 @@ void GranularVoice::render (const Chunk& c, const SampleData& d, const Unison& u
         wait += juce::jmax (1.0, gap * (1.0 + (0.15 + 0.6 * (double) c.spray.at (t)) * (double) random.swing()));
     }
     wait -= (double) n;
+    // the level: where it is at each sample until the next look
+    std::array<float, kMaxUnison> gl, gr;
+    unison.weigh (c.blend.to, gl.data(), gr.data());
+    inStep.after (c.hzTo / rate * n, unison.spread (c.detune.to, gl.data()));
+    const double round = roundOf (d);
+    float level[kRoom];
+    for (int i = 0; i < n; ++i)
+    {
+        if (untilLook-- <= 0)
+        {
+            const int every = juce::jmax (1, (int) (kLookSeconds * rate));
+            power += 0.4f * (together (c, d, unison.count, i) - power);
+            gainStep = ((round > 0.0 ? inStep.gain / std::sqrt (power) : 1.0f) - gain) / (float) every;
+            untilLook = every - 1;
+        }
+        gain += gainStep;
+        level[i] = gain;
+    }
 
     const double scale = d.sampleRate / (rate * rootHz (c)), from = c.hzFrom * scale, to = c.hzTo * scale;
     const bool stereo = d.audio.getNumChannels() > 1;
@@ -208,6 +297,8 @@ void GranularVoice::render (const Chunk& c, const SampleData& d, const Unison& u
         g.t += g.tStep * (float) count;
         if (g.t >= 1.0f - 1.0e-6f) g.on = false;
     }
+    if (round > 0.0) for (int u = 0; u < unison.count; ++u) { auto& at = clock[(size_t) u]; at += 0.5 * (from + to) * unison.ratio (u, c.detune.to) * n; at -= round * std::floor (at / round); }
+    for (int i = 0; i < n; ++i) { l[i] *= level[i]; r[i] *= level[i]; }
     const int fadeLength = juce::jmax (4, (int) (0.002 * rate));
     for (int i = 0; i < n && faded < fadeLength; ++i)
     {

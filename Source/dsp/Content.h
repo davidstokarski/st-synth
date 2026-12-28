@@ -71,9 +71,10 @@ struct SampleData
     double sampleRate = 48000.0;
     int root = 60;                              // the note it was played at, as far as known
     Loudness loudness;
+    double period = 0.0;                        // frames after which it repeats, whatever `root` says; 0 = it has no pitch, or is not measured
 
     int length() const noexcept { return audio.getNumSamples(); }
-    /** Fills `loudness` when the audio is there. A recording without it is played as it is. */
+    /** Fills `loudness` and `period` when the audio is there. A recording without it is played as it is. */
     void measure();
 };
 

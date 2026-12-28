@@ -6,7 +6,9 @@
     partial is steady to about -90 dB.
 
     The result goes into a ring, and the ring is read at the speed the pitch asks for: glides, bends and FM move every partial
-    exactly, sample by sample. Only a glide by more than a third moves the ring to another fundamental, faded over one hop. */
+    exactly, sample by sample. Only a glide by more than a third moves the ring to another fundamental, faded over one hop.
+
+    With drift every partial swells and leans to one side by itself, slowly, the low ones less: a held note never stands still. */
 
 namespace stsynth::source
 {
@@ -118,8 +120,15 @@ void SpectralVoice::start (const Chunk& c, const Spectrum&, const Unison&, Rando
     phaseKnob = c.phase.to;
     scatter = c.fixed->randomPhase;
     for (auto& x : phase) x = scatter * random.unit() - 0.25f;      // sines when nothing is random; addFrame adds the start phase
+    late = c.drift > 0.0f ? kStartsApart * c.drift * random.swing() : 0.0f;
     for (int side = 0; side < 2; ++side) { wander[side].fill (0.0f); breathRe[side].fill (0.0f); breathIm[side].fill (0.0f); }
     wandering = false;
+    swell.fill (0.0f);
+    lean.fill (0.0f);
+    swellTo.fill (0.0f);
+    leanTo.fill (0.0f);
+    roams = false;
+    turn = 0;
     slope = lastShift = 0.0f;
     for (int ch = 0; ch < 2; ++ch) std::fill (tail[ch].begin(), tail[ch].end(), 0.0f);
 }
@@ -131,6 +140,26 @@ double SpectralVoice::baseAt (std::int64_t sample) const noexcept
     return a + (b - a) * t;
 }
 
+/** An eighth of the partials at a time goes on by a small step; each finds a new goal about every 0.7 s. */
+void SpectralVoice::roam (float drift, float hz, Random& random) noexcept
+{
+    constexpr int kTurns = 8;
+    if (drift <= 0.0f && ! roams) return;
+    const float amount = drift * (2.0f - drift), loud = 0.35f * amount, aside = 0.8f * amount;
+    const bool begins = ! roams;
+    for (int k = begins ? 0 : turn; k < kPartials; k += begins ? 1 : kTurns)
+    {
+        const auto i = (size_t) k;
+        if (begins || random.unit() < 0.06f) { swellTo[i] = random.swing(); leanTo[i] = random.swing(); }
+        const float by = begins ? 0.5f : 0.1f, high = partials.ratio[i] * hz * (1.0f / 700.0f);
+        swell[i] += by * (loud * swellTo[i] - swell[i]);
+        lean[i] += by * (aside * juce::jmin (1.0f, high * high) * leanTo[i] - lean[i]);
+    }
+    turn = (turn + 1) % kTurns;
+    roams = true;
+    for (size_t k = 0; k < (size_t) kPartials; ++k) partials.level[k] *= 1.0f + swell[k];
+}
+
 void SpectralVoice::addFrame (const Chunk& c, float t, const Spectrum& s, const Unison& unison, Random& random) noexcept
 {
     const double hz = c.hzFrom + (c.hzTo - c.hzFrom) * (double) t;
@@ -140,6 +169,7 @@ void SpectralVoice::addFrame (const Chunk& c, float t, const Spectrum& s, const 
 
     const float amount[2] { c.amount[0].at (t), c.amount[1].at (t) }, detune = c.detune.at (t);
     shapePartials (s, c.position.at (t), c.warp, amount, partials);
+    roam (c.drift, (float) hz, random);
 
     // what may sound: nothing the output could not hold, and nothing that is much too soft to be heard
     std::array<float, kMaxUnison> gl, gr;
@@ -148,23 +178,19 @@ void SpectralVoice::addFrame (const Chunk& c, float t, const Spectrum& s, const 
     const float together = inStep.after (first ? 0.0 : base / ringRate * kHop, unison.spread (detune, gl.data()));
     // FM lets the partials swing far above their place: what would fold back into the audible is left out
     const double swing = 1.0 + 0.8 * (double) slope * c.rate / hz;
-    const float highest = (float) (juce::jmax (hz, base) * unison.ratio (unison.count - 1, detune) / juce::jmin (22000.0, 0.46 * c.rate, juce::jmax (0.5 * c.rate, c.rate - 22000.0) / swing));
+    const float highest = (float) (juce::jmax (hz, base) * unison.highest (detune) / juce::jmin (22000.0, 0.46 * c.rate, juce::jmax (0.5 * c.rate, c.rate - 22000.0) / swing));
     const float perSample = (float) (base / ringRate);
     float kept = 1.0e-20f;
+    for (size_t k = 0; k < (size_t) kPartials; ++k) partials.level[k] *= juce::jlimit (0.0f, 1.0f, (1.0f - partials.ratio[k] * highest) * 12.0f) * topOf (partials.ratio[k] * (float) hz);
+    for (float v : partials.level) kept += v * v;
     int count = 0;
     std::array<int, kPartials> number;                              // of the partials that are left
-    for (int k = 0; k < kPartials; ++k)
-    {
-        const auto i = (size_t) k;
-        partials.level[i] *= juce::jlimit (0.0f, 1.0f, (1.0f - partials.ratio[i] * highest) * 12.0f);
-        kept += partials.level[i] * partials.level[i];
-        if (partials.level[i] > 1.0e-5f) number[(size_t) count++] = k;
-    }
+    for (int k = 0; k < kPartials; ++k) if (partials.level[(size_t) k] > 1.0e-5f) number[(size_t) count++] = k;
     const float gain = 1.4142136f * kSteady / juce::jmax (std::sqrt (kept), 0.35f);
 
     // phases: half a hop at the old frequency, half at the new, so that two frames agree in the middle between them
     std::array<float, kPartials> pace1;
-    const float knob = c.phase.at (t), turned = first ? knob + (float) written * perSample : knob - phaseKnob;
+    const float knob = c.phase.at (t), turned = first ? knob + late + (float) written * perSample : knob - phaseKnob;
     phaseKnob = knob;
     for (size_t k = 0; k < (size_t) kPartials; ++k) pace1[k] = 0.5f * (float) kHop * perSample * partials.ratio[k];
     std::array<float, kMaxUnison> paceOf1 {};
@@ -231,8 +257,8 @@ void SpectralVoice::addFrame (const Chunk& c, float t, const Spectrum& s, const 
         for (int i = 0; i < count; ++i)
         {
             const auto j = (size_t) i, k = (size_t) number[j];
-            const float g = level[j] * std::sqrt (1.0f - partials.breath[k]);
-            const float side[4] = { g * l * cosine[0][j], g * l * sine[0][j], g * r * cosine1[j], g * r * sine1[j] };
+            const float g = level[j] * std::sqrt (1.0f - partials.breath[k]), toLeft = g * l * (1.0f - lean[k]), toRight = g * r * (1.0f + lean[k]);
+            const float side[4] = { toLeft * cosine[0][j], toLeft * sine[0][j], toRight * cosine1[j], toRight * sine1[j] };
             add (partials.ratio[k] * paceOf[(size_t) u] * perBin, load4 (side));
         }
     }
@@ -259,7 +285,7 @@ void SpectralVoice::addFrame (const Chunk& c, float t, const Spectrum& s, const 
     for (int k = 0; k < 4; ++k) out[k] = (k & 1) != 0 ? 0.0f : 2.0f * out[k];
 
     const auto& window = tables().window;
-    const bool twoSides = unison.count > 1 || wandering || breathes;
+    const bool twoSides = unison.count > 1 || wandering || breathes || roams;
     const float scale = fft.inverseScale() * (float) kSize;
     const auto at = (size_t) ((written - kHop) & (kRing - 1));
     alignas (kTransformAlign) float re[kSize / 2], im[kSize / 2], time[kSize];

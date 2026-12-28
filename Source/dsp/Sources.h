@@ -17,6 +17,7 @@ struct SourceBlock
     double hz = 440.0;                                  // pitch with everything in it (glide, bend, octave ... coarse, drift); off the keys only its own tuning
     float position = 0.0f, detune = 0.0f, blend = 0.75f, phase = 0.0f, spray = 0.0f, warp1 = 0.0f, warp2 = 0.0f;     // 0..1
     float sizeMs = 60.0f;
+    float drift = 0.0f;                                 // 0..1: how much the copies stray from their places, and notes from each other. 0 = exact
     const Settings::Source* fixed = nullptr;            // everything that is not modulated (never null while rendering)
     const float* carrier1 = nullptr;                    // for the FM and ring warps: the other source, mono, n samples (null = silence)
     const float* carrier2 = nullptr;
