@@ -135,7 +135,7 @@ namespace
         set (p, ids::lfo (1, "shape"), (float) (int) LfoShape::sine); set (p, ids::lfo (1, "sync"), 0.0f); set (p, ids::lfo (1, "rate"), 3.7f); set (p, ids::lfo (2, "mode"), (float) (int) LfoMode::free);
         set (p, ids::blend ("on"), 1.0f); set (p, ids::blend ("path"), (float) (int) PathType::drawn); set (p, ids::blend ("div"), (float) divisionIndex ("1/2"));
         set (p, ids::macro (0), 70.0f);
-        set (p, ids::voice ("spread"), 50.0f); set (p, ids::voice ("drift"), 30.0f);
+        set (p, ids::voice ("spread"), 50.0f); set (p, ids::voice ("drift"), 30.0f); set (p, ids::voice ("warmth"), 60.0f);
         for (int f = 0; f < kNumFx; ++f) set (p, ids::fx ((Fx) f, "on"), 1.0f);
         p.library.choose (0, SourceType::wavetable, "factory:Velvet Saw");
         p.library.choose (1, SourceType::spectral, "factory:Silk Bows");
@@ -463,6 +463,8 @@ static test::Suite changesPlaying ("instrument: changing anything while it plays
     look ("filters one after the other", dark, [] (Player& r) { r.set (ids::filter (1, "on"), 1.0f); r.set (ids::filter (1, "from"), 1.0f); r.set (ids::filter (1, "type"), 0.0f); r.set (ids::filter (1, "cutoff"), 700.0f); });
     look ("all effects at once", sine, [] (Player& r) { for (int f = 0; f < kNumFx; ++f) r.set (ids::fx ((Fx) f, "on"), 1.0f); });
     look ("their order", [&] (Player& r) { sine (r); for (int f = 0; f < kNumFx; ++f) r.set (ids::fx ((Fx) f, "on"), 1.0f); }, [] (Player& r) { r.p.patch.setFxOrder ({ 7, 6, 5, 4, 3, 2, 1, 0 }); });
+    look ("the warmth, from nothing to everything", dark, [] (Player& r) { r.set (ids::voice ("warmth"), 100.0f); });
+    look ("and to nothing again", [&] (Player& r) { dark (r); r.set (ids::voice ("warmth"), 100.0f); }, [] (Player& r) { r.set (ids::voice ("warmth"), 0.0f); });
     look ("a route to the level", sine, [] (Player& r) { r.p.patch.setRoute ({ srcMacro, target::source (0, target::level), -0.9f, false, true }); r.set (ids::macro (0), 100.0f); });
     look ("the blend map", sine, [] (Player& r) { r.set (ids::source (1, "on"), 1.0f); r.set (ids::blend ("on"), 1.0f); });
     look ("from Init to the second preset", [] (Player&) {}, [] (Player& r) { r.p.presets.loadPreset (1); });

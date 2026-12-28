@@ -4,15 +4,19 @@
 using namespace stsynth;
 using test::check;
 
-/** The peak (dBFS) of chords high and low with every key at full velocity. */
+/** The peak (dBFS) of chords high and low with every key at full velocity. Without the finish: it holds everything below full scale, and a
+    preset has to leave that room by itself. */
 static float hardest (StSynthProcessor& p)
 {
     float most = 0.0f;
+    const float warmth = test::get (p, ids::voice ("warmth"));
+    test::set (p, ids::voice ("warmth"), 0.0f);
     for (const auto& keys : { std::initializer_list<int> { 55, 60, 64, 67, 71, 74 }, { 48, 52, 55, 60, 64, 67 }, { 43, 50, 55, 59, 62, 67 }, { 36, 48, 55, 60, 64 }, { 60, 64, 67, 72 }, { 41, 45, 48, 53, 57, 60 }, { 57, 64, 69, 73, 76, 81 } })
     {
         p.reset();
         most = juce::jmax (most, test::peak (test::play (p, keys, 1.5, 1.0e9, 1.0f)));
     }
+    test::set (p, ids::voice ("warmth"), warmth);
     return juce::Decibels::gainToDecibels (most);
 }
 

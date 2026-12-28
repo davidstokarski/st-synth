@@ -56,7 +56,7 @@ namespace
             for (auto& x : s.sources) { x.on = false; x.warp1 = x.warp2 = Warp::off; x.randomPhase = 0.0f; }
             s.sources[0].on = true;
             s.sources[0].type = t;
-            s.voice.drift = 0.0f;
+            s.voice.drift = s.voice.warmth = 0.0f;                      // (the finish would colour what is compared)
             s.filters[0].on = s.filters[1].on = s.sub.on = false;
             s.patch.numRoutes = 0;
             knob (target::source (0, target::pos), 0.0f);

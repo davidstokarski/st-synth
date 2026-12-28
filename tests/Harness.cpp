@@ -43,6 +43,11 @@ const ShotSetup* findShot (const juce::String& text)
 }
 void set (StSynthProcessor& p, const juce::String& id, float v) { auto& prm = p.param (id); prm.setValueNotifyingHost (prm.convertTo0to1 (v)); }
 float get (StSynthProcessor& p, const juce::String& id) { return p.apvts.getRawParameterValue (id)->load(); }
+InitSynth::InitSynth()
+{
+    presets.loadPreset (0);
+    apvts.getRawParameterValue (stsynth::ids::voice ("warmth"))->store (0.0f);       // behind the parameter's back: nothing to undo, nothing modified
+}
 
 void open (StSynthProcessor& p, double fs, int block, int channels)
 {

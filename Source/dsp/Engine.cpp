@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "Effects.h"
+#include "Finish.h"
 #include "Voice.h"
 
 namespace stsynth
@@ -113,6 +114,7 @@ struct Engine::Impl
     Feedback& feedback;
     Performer performer;
     Effects effects;
+    Finish finish;
     ModMatrix matrix;
     Wiring wiring;
     Knobs knobs;
@@ -170,6 +172,7 @@ struct Engine::Impl
         performer.prepare (rate);
         feedback.tap.prepare (rate);
         effects.prepare (rate, juce::jmax (1, maxBlock));
+        finish.prepare (rate);
         const auto bench = SourceVoice::makeWorkbench();
         for (int i = 0; i < (int) banks.size(); ++i)
         {
@@ -214,6 +217,7 @@ struct Engine::Impl
     {
         performer.reset();
         effects.reset();
+        finish.reset();
         stopVoices();
         for (auto& b : banks) b.clear();
         for (auto& s : shareds) { for (int i = 0; i < kNumLfos; ++i) s.lfos[(size_t) i].start (reseed (1, i)); s.pressure = s.leadGlide = 0.0f; }
@@ -680,11 +684,12 @@ struct Engine::Impl
             outRight = globals[(size_t) target::outGain];
         }
         const float gain = outputGain (globals), gainRight = juce::exactlyEqual (outRight, globals[(size_t) target::outGain]) ? gain : st::dsp::dbToGain (outRight);
-        if (! sounds && effects.isSilent()) { outGain = { gain, gainRight }; return; }
+        if (! sounds && effects.isSilent() && finish.isSilent()) { outGain = { gain, gainRight }; return; }
 
         auto here = *transport;
         here.beat = beatAt (at);
         effects.process (left, right, length, *settings, globals, here);
+        finish.process (left, right, length, settings->voice.warmth);
 
         const float step = (gain - outGain[0]) / (float) length, stepRight = (gainRight - outGain[1]) / (float) length;
         float loudest = 0.0f, sum = 0.0f;
@@ -692,10 +697,14 @@ struct Engine::Impl
         {
             left[i] *= outGain[0] + step * (float) (i + 1);
             right[i] *= outGain[1] + stepRight * (float) (i + 1);
+        }
+        outGain = { gain, gainRight };
+        finish.round (left, right, length);
+        for (int i = 0; i < length; ++i)
+        {
             loudest = juce::jmax (loudest, std::abs (left[i]), std::abs (right[i]));
             sum += left[i] + right[i];
         }
-        outGain = { gain, gainRight };
         if (! std::isfinite (sum)) panic (left, right, length);
         else if (loudest > kCeiling)
             for (float* x : { left, right })
@@ -711,6 +720,7 @@ struct Engine::Impl
         std::fill (right, right + length, 0.0f);
         stopVoices();
         effects.reset();
+        finish.reset();
         for (auto& b : banks) b.clear();
         oldBank = -1;
     }
@@ -735,7 +745,7 @@ struct Engine::Impl
         }
 
         if (! anyVoice()) changeBank();
-        const bool quiet = ! anyVoice() && oldBank < 0 && banks[(size_t) bank].ringing <= 0 && effects.isSilent();
+        const bool quiet = ! anyVoice() && oldBank < 0 && banks[(size_t) bank].ringing <= 0 && effects.isSilent() && finish.isSilent();
         knobs.take (s, n, rate, quiet || ! knobsKnown, rests);
         knobsKnown = true;
 
