@@ -56,11 +56,11 @@ Sound noise (double seconds, double fs, float level = 0.1f, int seed = 1)
     return x;
 }
 /** Saws without a partial above 0.42 fs, a little detuned, at `db` rms. */
-Sound chord (std::initializer_list<double> notes, double seconds, double fs, float db)
+Sound chord (std::initializer_list<double> notes, double seconds, double fs, float db, std::initializer_list<double> detunes = { 0.997, 1.004 })
 {
     Sound x ((size_t) (seconds * fs), 0.0f);
     juce::Random rng (2);
-    for (double f : notes) for (double detune : { 0.997, 1.004 })
+    for (double f : notes) for (double detune : detunes)
         for (int k = 1; k * f * detune < 0.42 * fs; ++k)
         {
             std::complex<double> z = std::polar (1.0 / k, juce::MathConstants<double>::twoPi * rng.nextDouble()), w = std::polar (1.0, juce::MathConstants<double>::twoPi * f * detune * k / fs);
@@ -133,6 +133,43 @@ struct Response
         return (float) (10.0 * std::log10 (b / a));
     }
 };
+/** Where the power of a steady sound is: one long window that hides nothing 90 dB below a partial. */
+struct Lines
+{
+    static constexpr int order = 16, size = 1 << order;
+    std::vector<double> power;
+    double bin;
+    Lines (const Sound& x, double fs) : power ((size_t) size / 2), bin (fs / size)
+    {
+        std::vector<float> d ((size_t) (2 * size), 0.0f);
+        for (size_t i = 0; i < (size_t) size; ++i)
+        {
+            const double a = juce::MathConstants<double>::twoPi * (double) i / size;
+            d[i] = x[x.size() - (size_t) size + i] * (float) (0.35875 - 0.48829 * std::cos (a) + 0.14128 * std::cos (2.0 * a) - 0.01168 * std::cos (3.0 * a));
+        }
+        juce::dsp::FFT (order).performFrequencyOnlyForwardTransform (d.data());
+        for (size_t k = 0; k < power.size(); ++k) power[k] = (double) d[k] * d[k];
+    }
+    double between (double from, double to) const
+    {
+        double sum = 0.0;
+        for (auto k = (size_t) (from / bin); k < std::min (power.size(), (size_t) (to / bin)); ++k) sum += power[k];
+        return sum;
+    }
+    /** What is no partial of any of the notes, in dB below everything. */
+    float foreign (std::initializer_list<double> notes) const
+    {
+        auto left = power;
+        for (double f : notes)
+            for (int p = 1; p * f < bin * size / 2; ++p)
+                for (int k = -7; k <= 7; ++k) left[(size_t) juce::jlimit (0, size / 2 - 1, (int) std::lround (p * f / bin) + k)] = 0.0;
+        double sum = 0.0;
+        for (auto k = (size_t) (15.0 / bin); k < (size_t) (16000.0 / bin); ++k) sum += left[k];
+        return (float) (10.0 * std::log10 (sum / between (15.0, 16000.0) + 1.0e-20));
+    }
+    /** The octave and a half where a sound gets cheap, against its body. */
+    float fizz() const { return (float) (10.0 * std::log10 (between (6000.0, 16000.0) / between (200.0, 3000.0) + 1.0e-20)); }
+};
 size_t loudestAt (const Sound& x, size_t from, size_t to) { size_t best = from; for (size_t i = from; i < std::min (to, x.size()); ++i) if (std::abs (x[i]) > std::abs (x[best])) best = i; return best; }
 /** Samples between the input and the drive's output. */
 int driveLatency (double fs)
@@ -143,6 +180,16 @@ int driveLatency (double fs)
     x[700] = 0.5f;
     z.play (x);
     return (int) loudestAt (z.l, 0, 2048) - 700;
+}
+/** What comes out of the drive, left side. */
+Sound driven (const Sound& x, DriveType type, float amount, double fs = 48000.0, float mix = 100.0f)
+{
+    Rig z (fs);
+    z.on (Fx::drive).s.driveType = type;
+    z[driveAmount] = amount;
+    z[driveMix] = mix;
+    z.play (x);
+    return z.l;
 }
 void everythingOn (Rig& z) { for (int f = 0; f < kNumFx; ++f) z.on ((Fx) f); }
 void shake (Rig& z, juce::Random& rng)
@@ -197,18 +244,23 @@ static test::Suite aligned ("effects: the dry sound and the driven one are in st
     for (double fs : { 44100.0, 48000.0, 96000.0 })
         for (auto type : { DriveType::tube, DriveType::tape, DriveType::transformer, DriveType::diode, DriveType::soft, DriveType::fold })
         {
-            // quiet, so that every curve is a straight line: half and half must not be a comb
-            Rig z (fs);
-            z.on (Fx::drive).s.driveType = type;
-            z[driveAmount] = 0.0f;
-            z[driveMix] = 50.0f;
+            // quiet, so that every curve is a straight line: what is left is the gear's own top, and half and half is halfway to it, not a comb
             const auto x = noise (1.0, fs, 0.004f);
-            z.play (x);
-            const Response h (x, z.l, fs, 8192);
-            float worst = 0.0f;
-            const float middle = h.at (1000.0);
-            for (double hz : { 60.0, 200.0, 3000.0, 6000.0, 9000.0, 12000.0, 15000.0 }) worst = std::max (worst, std::abs (h.at (hz) - middle));
-            test::check (worst < 0.6f && std::abs (middle) < 0.6f, juce::String (driveNames[(int) type]) + " at " + juce::String (fs) + ": " + text (worst, 2) + " dB from flat, " + text (middle, 2) + " dB at 1 kHz");
+            const Response wet (x, driven (x, type, 0.0f, fs), fs, 8192), half (x, driven (x, type, 0.0f, fs, 50.0f), fs, 8192);
+            float comb = 0.0f, middle = 0.0f, before = 1.0f;
+            bool falls = true;
+            for (double hz : { 60.0, 120.0, 200.0, 500.0, 1000.0, 3000.0, 6000.0, 9000.0, 12000.0, 15000.0 })
+            {
+                const float h = half.at (hz), between = dbOf (0.5f + 0.5f * juce::Decibels::decibelsToGain (wet.at (hz)));
+                comb = std::max (comb, std::abs (h - between));
+                if (hz < 5000.0) { middle = std::max (middle, std::abs (h)); continue; }
+                falls = falls && h < before;
+                before = h;
+            }
+            const juce::String who = juce::String (driveNames[(int) type]) + " at " + juce::String (fs);
+            test::check (comb < 0.6f, who + ": half and half is " + text (comb, 2) + " dB away from halfway");
+            test::check (middle < 0.7f, who + ": " + text (middle, 2) + " dB from flat up to 3 kHz");
+            test::check (falls && before > -2.5f && wet.at (15000.0) > -4.5f, who + ": the top falls gently, half " + text (before, 2) + ", all " + text (wet.at (15000.0), 2) + " dB at 15 kHz");
         }
 });
 
@@ -265,13 +317,12 @@ static test::Suite drives ("effects: the drive is dense, clean at the top and as
         std::cout << "  " << line << std::endl;
     }
     // more drive, more partials; lopsided ones make even partials, too
+    // (the transformer is one for the lows)
     auto partial = [&] (DriveType type, float amount, int p)
     {
-        Rig z;
-        z.on (Fx::drive).s.driveType = type;
-        z[driveAmount] = amount;
-        z.play (sine (300.0, 1.0, fs, 0.25f));
-        return test::toneDb (z.l, 300.0 * p, fs, 16000) - test::toneDb (z.l, 300.0, fs, 16000);
+        const double hz = type == DriveType::transformer ? 60.0 : 300.0;
+        const auto y = driven (sine (hz, 1.0, fs, 0.25f), type, amount);
+        return test::toneDb (y, hz * p, fs, 16000) - test::toneDb (y, hz, fs, 16000);
     };
     for (auto type : { DriveType::tube, DriveType::tape, DriveType::transformer, DriveType::diode, DriveType::soft, DriveType::fold })
         test::check (partial (type, 60.0f, 3) > partial (type, 10.0f, 3) + 8.0f, juce::String (driveNames[(int) type]) + ": more amount, more partials");
@@ -294,8 +345,9 @@ static test::Suite drives ("effects: the drive is dense, clean at the top and as
         test::check (std::abs (test::rmsDb (z.l, from + 960, from + 4800) - first) < 1.5f, "the next note: " + text (test::rmsDb (z.l, from + 960, from + 4800)) + " after " + text (first));
     }
 
-    // tone: a tilt around the middle
+    // tone: a tilt around the middle, on top of what the gear does anyway
     const auto n = noise (1.0, fs, 0.01f);
+    const Response level (n, driven (n, DriveType::soft, 0.0f), fs, 8192);
     for (float tone : { -100.0f, 100.0f })
     {
         Rig z;
@@ -304,8 +356,8 @@ static test::Suite drives ("effects: the drive is dense, clean at the top and as
         z[driveTone] = tone;
         z.play (n);
         const Response h (n, z.l, fs, 8192);
-        const float sign = tone > 0.0f ? 1.0f : -1.0f;
-        test::check (std::abs (sign * h.at (10000.0) - 9.0f) < 1.0f && std::abs (sign * h.at (80.0) + 9.0f) < 1.0f && std::abs (h.at (900.0)) < 0.7f, "tone " + text (tone, 0) + ": " + text (h.at (80.0)) + " / " + text (h.at (900.0)) + " / " + text (h.at (10000.0)) + " dB");
+        const float sign = tone > 0.0f ? 1.0f : -1.0f, low = h.at (80.0) - level.at (80.0), high = h.at (10000.0) - level.at (10000.0);
+        test::check (std::abs (sign * high - 9.0f) < 1.0f && std::abs (sign * low + 9.0f) < 1.0f && std::abs (h.at (900.0)) < 0.7f, "tone " + text (tone, 0) + ": " + text (low) + " / " + text (h.at (900.0)) + " / " + text (high) + " dB");
     }
     for (int k = 0; k < 7; ++k)
         for (float amount : { 0.0f, 0.3f, 1.0f })
@@ -315,6 +367,119 @@ static test::Suite drives ("effects: the drive is dense, clean at the top and as
             for (int i = -50; i <= 50; ++i) { const float y = Effects::driveCurve ((DriveType) k, amount, (float) i / 50.0f); fine = fine && std::isfinite (y) && std::abs (y) <= 1.0f; most = std::max (most, std::abs (y)); }
             test::check (fine && most > 0.5f && std::abs (Effects::driveCurve ((DriveType) k, amount, 0.0f)) < 1.0e-6f, juce::String (driveNames[k]) + ": the picture's curve fits its box");
         }
+});
+
+static test::Suite gear ("effects: the drive thickens lows, softens highs and keeps chords apart", []
+{
+    const double fs = 48000.0;
+    const auto two = { 196.0, 293.0 }, four = { 131.0, 196.0, 262.0, 330.0 };
+    const auto fifth = chord (two, 2.0, fs, -16.0f, { 1.0 }), full = chord (four, 2.0, fs, -13.0f, { 1.0 });
+    const float bright = Lines (full, fs).fizz();
+
+    /** With 30 and 60 %: what may be there that is in none of the notes, of a fifth and of a full chord; and how bright the chord may be. dB. */
+    struct Most { float fifth[2], full[2], fizz[2]; };
+    const Most most[] = {
+        { { -24.0f, -14.0f }, { -24.0f, -15.0f }, { -19.0f, -22.0f } },         // tube
+        { { -27.0f, -20.0f }, { -27.0f, -21.0f }, { -21.0f, -26.0f } },         // tape
+        { { -29.0f, -22.0f }, { -29.0f, -23.0f }, { -18.5f, -20.0f } },         // transformer
+        { { -24.0f, -15.0f }, { -22.0f, -15.0f }, { -21.0f, -25.0f } },         // diode
+        { { -30.0f, -22.0f }, { -29.0f, -21.0f }, { -18.5f, -20.0f } },         // soft
+        { { -27.0f, -19.0f }, { -27.0f, -18.0f }, { -20.0f, -23.5f } },         // fold
+        { { -21.0f, -13.5f }, { -22.0f, -15.5f }, { -22.0f, -31.0f } } };       // crush
+    for (int k = 0; k < 7; ++k)
+    {
+        const auto type = (DriveType) k;
+        const juce::String who = driveNames[k];
+        juce::String line = who + ": beside the notes";
+        for (int i : { 0, 1 })
+        {
+            const float amount = i == 0 ? 30.0f : 60.0f;
+            const float a = Lines (driven (fifth, type, amount), fs).foreign (two);
+            const Lines all (driven (full, type, amount), fs);
+            const float b = all.foreign (four), c = all.fizz();
+            line << " " << text (a) << " / " << text (b) << " dB, fizz " << text (c) << (i == 0 ? "," : " dB of ") << (i == 0 ? "" : text (bright));
+            test::check (a < most[k].fifth[i] && b < most[k].full[i], who + " " + text (amount, 0) + " %: a fifth and a chord stay clear, " + text (a) + " / " + text (b) + " dB");
+            test::check (c < most[k].fizz[i], who + " " + text (amount, 0) + " %: no fizz, " + text (c) + " dB");
+        }
+        for (float amount : { 0.0f, 100.0f }) test::check (Lines (driven (full, type, amount), fs).fizz() < bright - 0.5f, who + ": never brighter than what goes in");
+
+        // a bass must not rattle a high note
+        auto x = sine (50.0, 2.0, fs, 0.28f);
+        const auto high = sine (1000.0, 2.0, fs, 0.05f);
+        for (size_t i = 0; i < x.size(); ++i) x[i] += high[i];
+        const auto y = driven (x, type, 50.0f);
+        float rattle = -200.0f;
+        for (double away : { -100.0, -50.0, 50.0, 100.0 }) rattle = std::max (rattle, test::toneDb (y, 1000.0 + away, fs, 48000) - test::toneDb (y, 1000.0, fs, 48000));
+        line << ", a bass in a high note " << text (rattle) << " dB";
+        test::check (rattle < -22.0f, who + ": a bass rattles a high note by " + text (rattle) + " dB");
+
+        // two sides of one machine: hardly apart, and the lows not at all
+        Rig z, low;
+        for (auto* r : { &z, &low }) { r->on (Fx::drive).s.driveType = type; (*r)[driveAmount] = 70.0f; }
+        z.play (full);
+        low.play (sine (45.0, 2.0, fs, 0.25f));
+        const float apart = test::rmsDb (minus (z.l, z.r), 48000) - test::rmsDb (z.l, 48000), lowApart = test::rmsDb (minus (low.l, low.r), 48000) - test::rmsDb (low.l, 48000);
+        line << ", sides apart " << text (apart) << " dB, lows " << text (lowApart) << " dB";
+        test::check (apart < -40.0f && lowApart < -50.0f, who + ": one sound on both sides stays one, " + text (apart) + " / " + text (lowApart) + " dB");
+
+        // the stroke gets through before anything gives way
+        auto chordFromRest = chord ({ 110.0, 165.0, 220.0 }, 1.5, fs, -12.0f, { 1.0 });
+        std::fill (chordFromRest.begin(), chordFromRest.begin() + 12000, 0.0f);
+        const auto struck = driven (chordFromRest, type, 60.0f);
+        auto gain = [&] (size_t from, size_t to) { return test::rmsDb (struck, 12000 + from, 12000 + to) - test::rmsDb (chordFromRest, 12000 + from, 12000 + to); };
+        const float stroke = gain (480, 1440) - gain (24000, 48000);
+        line << ", stroke " << text (stroke) << " dB";
+        test::check (stroke > -0.6f, who + ": the stroke is " + text (stroke) + " dB against what follows");
+
+        // the same gear at every rate
+        for (double rate : { 44100.0, 96000.0 })
+        {
+            const auto in = chord (four, 2.0, rate, -13.0f, { 1.0 }), out = driven (in, type, 50.0f, rate), here = driven (full, type, 50.0f);
+            const float more = (loudness (out, out, rate, 48000) - loudness (in, in, rate, 48000)) - (loudness (here, here, fs, 48000) - loudness (full, full, fs, 48000));
+            const float other = (Lines (out, rate).fizz() - Lines (in, rate).fizz()) - (Lines (here, fs).fizz() - bright);
+            test::check (std::abs (more) < 0.6f && std::abs (other) < 1.5f, who + " at " + juce::String (rate) + ": " + text (more, 2) + " dB louder, " + text (other, 2) + " dB brighter than at 48 kHz");
+        }
+        std::cout << "  " << line << std::endl;
+    }
+
+    // partials of a sine, in dB against it
+    auto partial = [&] (DriveType type, double hz, float db, float amount, int p)
+    {
+        const auto y = driven (sine (hz, 1.5, fs, juce::Decibels::decibelsToGain (db + 3.0f)), type, amount);
+        return test::toneDb (y, hz * p, fs, 24000) - test::toneDb (y, hz, fs, 24000);
+    };
+    for (auto type : { DriveType::tube, DriveType::tape, DriveType::transformer, DriveType::diode, DriveType::fold })
+    {
+        const float trace = std::max (partial (type, 250.0, -15.0f, 0.0f, 2), partial (type, 250.0, -15.0f, 0.0f, 3));
+        test::check (trace > -62.0f && trace < -25.0f, juce::String (driveNames[(int) type]) + ": a trace of warmth without any amount, " + text (trace) + " dB");
+    }
+    const float soft2 = partial (DriveType::tube, 250.0, -30.0f, 40.0f, 2), loud2 = partial (DriveType::tube, 250.0, -12.0f, 40.0f, 2), loud3 = partial (DriveType::tube, 250.0, -12.0f, 40.0f, 3);
+    test::check (loud2 > soft2 + 5.0f && loud2 > loud3 + 10.0f, "tube: the octave blooms with the level, " + text (soft2) + " to " + text (loud2) + " dB, and stays ahead of the fifth above it (" + text (loud3) + ")");
+    const float iron = partial (DriveType::transformer, 60.0, -14.0f, 40.0f, 3), clear = partial (DriveType::transformer, 1000.0, -14.0f, 40.0f, 3);
+    test::check (iron > clear + 6.0f, "transformer: the lows bend, the middle hardly, " + text (iron) + " and " + text (clear) + " dB");
+
+    // tape: a bump in the lows, and a top that comes down with the amount and with the level, against 1 kHz
+    auto tape = [&] (float amount, float level)
+    {
+        const auto n = noise (1.5, fs, level);
+        const Response h (n, driven (n, DriveType::tape, amount), fs, 36000);
+        return std::pair { h.at (80.0) - h.at (1000.0), h.at (10000.0) - h.at (1000.0) };
+    };
+    const auto idle = tape (0.0f, 0.1f), half = tape (50.0f, 0.1f), hot = tape (50.0f, 0.4f);
+    std::cout << "  tape at 80 Hz / 10 kHz: " << text (idle.first) << " / " << text (idle.second) << ", with 50 % " << text (half.first) << " / " << text (half.second) << ", loud " << text (hot.first) << " / " << text (hot.second) << " dB" << std::endl;
+    test::check (hot.first > 0.5f, "tape: a bump in the lows");
+    test::check (half.second < idle.second - 1.5f && hot.second < half.second - 2.0f, "tape: the top comes down with the amount and the level");
+
+    // a supply that takes its time to come back: what follows a loud chord grows into its place
+    {
+        auto x = chord ({ 220.0, 277.0 }, 3.0, fs, -30.0f);
+        const auto loud = chord ({ 110.0, 165.0, 220.0 }, 1.0, fs, -12.0f);
+        for (size_t i = 0; i < loud.size(); ++i) x[24000 + i] += loud[i];
+        const auto y = driven (x, DriveType::tube, 60.0f);
+        auto gain = [&] (size_t from, size_t to) { return test::rmsDb (y, 72000 + from, 72000 + to) - test::rmsDb (x, 72000 + from, 72000 + to); };
+        const float at = gain (1440, 3840), after = gain (28800, 67200);
+        test::check (after > at + 2.0f && after < 9.0f, "after a loud chord a soft one comes back from " + text (at) + " to " + text (after) + " dB");
+    }
 });
 
 //==============================================================================
@@ -980,7 +1145,9 @@ static test::Suite costs ("effects: what they cost", []
         {
             Rig z (fs);
             z.on ((Fx) f);
-            line << " " << fxNames()[f] << " " << text (cost (z));
+            const float c = cost (z);
+            line << " " << fxNames()[f] << " " << text (c);
+            if ((Fx) f == Fx::drive && fs < 50000.0) test::check (c * fs * 1.0e-7 < 0.8, "the drive takes less than 0.8 % of a core");
         }
         Rig all (fs), off (fs);
         everythingOn (all);

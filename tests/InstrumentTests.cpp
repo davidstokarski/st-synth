@@ -432,7 +432,7 @@ static test::Suite sessions ("instrument: a session comes back as the same sound
 static test::Suite changesPlaying ("instrument: changing anything while it plays is heard without a click", []
 {
     // The change comes at 0.5 s. No millisecond around it may have more above 9 kHz than the sound has of its own before or after.
-    auto look = [] (const juce::String& what, const std::function<void (Player&)>& before, const std::function<void (Player&)>& change, double room = 3.0)
+    auto look = [] (const juce::String& what, const std::function<void (Player&)>& before, const std::function<void (Player&)>& change, double room = 3.0, double settled = 0.9)
     {
         Player r;
         before (r);
@@ -442,7 +442,7 @@ static test::Suite changesPlaying ("instrument: changing anything while it plays
         r.play (1.0, 480);
         test::check (r.restarts() == 0 && test::allFinite (r.left) && test::allFinite (r.right), what + ": finite");
         const auto top = topOf (r.left, r.fs());
-        const double calm = juce::jmax (-72.0, juce::jmax (topDb (top, 0.2, 0.49), topDb (top, 0.9, 1.45))), at = topDb (top, 0.495, 0.75);
+        const double calm = juce::jmax (-72.0, juce::jmax (topDb (top, 0.2, 0.49), topDb (top, settled, 1.45))), at = topDb (top, 0.495, 0.75);
         test::check (at < calm + room, what + ": " + str (at, 1) + " dB at the change, " + str (calm, 1) + " otherwise");
         std::cout << "  " << what << ": " << str (at, 1) << " dB above 9 kHz at the change, " << str (calm, 1) << " otherwise" << std::endl;
     };
@@ -476,7 +476,7 @@ static test::Suite changesPlaying ("instrument: changing anything while it plays
         juce::MemoryBlock m;
         other.getStateInformation (m);
         r.p.setStateInformation (m.getData(), (int) m.getSize());
-    }, 8.0);                                                            // (a restless sound: louder now, softer then)
+    }, 5.0, 0.6);                                                       // (a restless sound that fades: later on it is too soft to go by)
 });
 
 //==============================================================================
