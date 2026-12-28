@@ -104,38 +104,6 @@ void LiveCanvas::bar (float x, float top, float bottom, float width, juce::Colou
     }
 }
 
-void LiveCanvas::disc (float x, float y, float radius, juce::Colour fill, juce::Colour ring) noexcept
-{
-    x *= scale; y *= scale;
-    const float r = radius * scale, pen = 0.4f * scale, a = fill.getFloatAlpha(), b = ring.getFloatAlpha();
-    const auto at = around (x, y, r + pen + 0.5f, r + pen + 0.5f);
-    if (at.x1 <= at.x0) return;
-    const auto ink = fill.withAlpha (1.0f).getPixelARGB();
-    const float outer = juce::square (r + pen + 0.5f), inner = juce::square (juce::jmax (0.0f, r - pen - 0.5f));
-    for (int j = at.y0; j < at.y1; ++j)
-    {
-        const float dy = (float) j + 0.5f - y, dy2 = dy * dy;
-        if (dy2 >= outer) continue;
-        // only the pixels at the ring have to be looked at one by one
-        const float reach = std::sqrt (outer - dy2), flat = dy2 < inner ? std::sqrt (inner - dy2) : 0.0f;
-        const int x0 = juce::jmax (at.x0, (int) std::floor (x - reach)), x1 = juce::jmin (at.x1, (int) std::ceil (x + reach) + 1);
-        const int f0 = juce::jlimit (x0, x1, (int) std::ceil (x - flat)), f1 = flat > 1.0f ? juce::jlimit (f0, x1, (int) std::floor (x + flat)) : f0;
-        auto atRing = [&] (int from, int to)
-        {
-            for (int i = from; i < to; ++i)
-            {
-                const float dx = (float) i + 0.5f - x, d = std::sqrt (dx * dx + dy2) - r;
-                const float inside = within (0.0f, 1.0f, 0.5f - d), edge = within (0.0f, 1.0f, pen + 0.5f - std::abs (d));
-                strengths[(size_t) (i - from)] = (std::uint8_t) (255.0f * (1.0f - (1.0f - a * inside) * (1.0f - b * edge)));
-            }
-            blend (from, j, to - from, strengths.data(), ink);
-        };
-        atRing (x0, f0);
-        blend (f0, j, f1 - f0, (std::uint8_t) (255.0f * a), ink);
-        atRing (f1, x1);
-    }
-}
-
 void LiveCanvas::light (float x, float y, float radius, juce::Colour colour) noexcept
 {
     x *= scale; y *= scale;

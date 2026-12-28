@@ -4,8 +4,11 @@ const{OR,PU,BL,CY,YE,GR,PK,IV,WH,INK,Q,DIM,n,lerp,clamp,TAU,gauss,rng,tw,T,TC,TR
 export const W=1280,H=800;
 const SRC=[['A',OR,'Vowel Fold','wt','Wavetable'],['B',PU,'Glass Choir','spec','Spectral'],['C',BL,'Dust','grain','Granular'],['D',GR,'Felt Room','sample','Sample']];
 // ---- compact controls for dense pages
-const pan=(x,y,w,h,o={})=>R(x,y+3,w,h,9,'#000','opacity=".32" filter="url(#sh4)"')+R(x,y,w,h,9,lgU(0,y,0,y+h,[[0,'#29272e'],[1,'#1b1a1f']]))+R(x+.5,y+.5,w-1,h-1,8.500,'none',`stroke="${lgU(0,y,0,y+h,[[0,o.c||'#8a8794',o.c?.6:.42],[.35,'#6a6773',.24],[1,'#55525c',.22]])}"`);
-const bar=(x,y,w,h=28)=>F(`M${x} ${y+h}V${y+9}A9 9 0 0 1 ${x+9} ${y}H${x+w-9}A9 9 0 0 1 ${x+w} ${y+9}V${y+h}Z`,'#fff','opacity=".035"')+R(x,y+h-1,w,1,0,'#000','opacity=".35"');
+const card=(x,y,w,h,o={})=>R(x,y+3,w,h,9,'#000','opacity=".32" filter="url(#sh4)"')+R(x,y,w,h,9,lgU(0,y,0,y+h,[[0,'#29272e'],[1,'#1b1a1f']]))+R(x+.5,y+.5,w-1,h-1,8.500,'none',`stroke="${lgU(0,y,0,y+h,[[0,o.c||'#8a8794',o.c?.6:.42],[.35,'#6a6773',.24],[1,'#55525c',.22]])}"`);
+const cardBar=(x,y,w,h=28)=>F(`M${x} ${y+h}V${y+9}A9 9 0 0 1 ${x+9} ${y}H${x+w-9}A9 9 0 0 1 ${x+w} ${y+9}V${y+h}Z`,'#fff','opacity=".035"')+R(x,y+h-1,w,1,0,'#000','opacity=".35"');
+// How the window holds together. cards: every panel on its own. The others are studies: see connected.mjs
+export const look={card,bar:cardBar,display:well,behind:()=>'',front:()=>''};
+const pan=(...a)=>look.card(...a),bar=(...a)=>look.bar(...a);
 const pw=(x,y,c,on=1)=>C(x,y,6.500,on?c:'#121115',on?'fill-opacity=".25"':'')+C(x,y,6,'none',`stroke="${on?c:'#55535c'}" stroke-width="1.4"`)+(on?C(x,y,2.500,c):'');
 const dd=(x,y,w,t,o={})=>{const h=o.h||20;return R(x,y,w,h,5.500,'#131216',`stroke="#fff" stroke-opacity=".08"`)+(o.i?ic(o.i,x+12,y+h/2,o.c||Q,.66,1.5):'')+T(x+(o.i?22:8),y+h/2+3.8,t,o.z||10.500,o.tc||INK)+tri(x+w-10,y+h/2,Q)};
 const step=(x,y,w,t,o={})=>R(x,y,w,20,5.500,'#131216','stroke="#fff" stroke-opacity=".08"')+ic('left',x+9,y+10,Q,.6,1.4)+TC(x+w/2,y+14,t,o.z||11,WH)+ic('right',x+w-9,y+10,Q,.6,1.4);
@@ -16,11 +19,10 @@ const tg=(x,y,on,c=CY)=>R(x,y,20,11,5.500,on?c:'#121115',on?'fill-opacity=".45"'
 const ring=(x,y,c,on)=>C(x,y,5,'#131216',`stroke="${on?c:'#55535c'}" stroke-width="1.5"`)+(on?C(x,y,2,c):'');
 const clip=(x,y,w,h,s,r=7)=>G(s,`clip-path="url(#${def(i=>`<clipPath id="${i}"><rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="${r}"/></clipPath>`)})"`);
 const grid=(x,y,w,h,a,b)=>{let s='';for(let i=1;i<a;i++)s+=P(`M${n(x+w*i/a)} ${y+3}v${h-6}`,'#fff',1,`opacity="${i%4?.04:.1}"`);for(let i=1;i<b;i++)s+=P(`M${x+3} ${n(y+h*i/b)}h${w-6}`,'#fff',1,'opacity=".045"');return s};
-const grains=(x,y,w,h,c,seed=12,N=40)=>{const r=rng(seed);let s='';for(let q=0;q<N;q++)s+=C(x+r()*w,y+h*(.15+.7*r()),2+r()*r()*h*.16,c,`fill-opacity="${n(.08+.32*r())}" stroke="${c}" stroke-width=".8" stroke-opacity=".7"`);return s};
 const samp=(x,y,w,h,c,seed,o={})=>{const r=rng(seed),a=[],b=[],N=o.N||110;for(let i=0;i<=N;i++){const t=i/N,v=(1-Math.exp(-t*60))*Math.exp(-t*(o.d||2.4))*(.35+.65*r())*(1+.5*Math.sin(t*30));a.push([x+w*t,y+h/2-h*.42*clamp(v)]);b.push([x+w*t,y+h/2+h*.42*clamp(v*(.8+.3*r()))])}return F(ln(a)+[...b].reverse().map(q=>`L${n(q[0])} ${n(q[1])}`).join('')+'Z',c,'opacity=".32"')+P(ln(a),c,1.2)+P(ln(b),c,1.2)};
 
 function frame(view,preset,body,o={}){
- let s=R(0,0,W,H,0,lgU(0,0,0,H,[[0,'#232228'],[.4,'#17161a'],[1,'#0f0e11']]))+body;
+ let s=R(0,0,W,H,0,lgU(0,0,0,H,[[0,'#232228'],[.4,'#17161a'],[1,'#0f0e11']]))+look.behind(view)+body+look.front(view);
  s+=R(0,0,W,43.500,0,lgU(0,0,0,43,[[0,'#1d1c20'],[1,'#161519']]))+R(0,43,W,1,0,'#fff','opacity=".07"');
  s+=F('M0 0H133C117 1 117 30 97 30H12A12 12 0 0 1 0 18Z',lgU(0,0,0,30,[[0,'#232227'],[1,'#2b2a30']]))+P('M133 0C117 1 117 30 97 30H12A12 12 0 0 1 0 18','#fff',1,'opacity=".12"');
  s+=C(15.500,12.500,6,'none',`stroke="${WH}" stroke-width="1.7"`)+C(20.500,17,6,'none',`stroke="${WH}" stroke-width="1.7"`)+T(33,19.700,`ST <tspan fill="${Q}" font-weight="500">Synth</tspan>`,12.500,WH,{w:700});
@@ -56,10 +58,10 @@ export function home(){let s='';const X=[138,516,894],w=374,y=50,h=286;
   // pitch line
   const pt=[['0','0','0','2'],['+1','0','−4','0'],['−1','+7','0','0']][i];['Octave','Semi','Fine','Coarse'].forEach((t,j)=>s+=R(x+8+j*90,y+34,87,18,5,'#131216','stroke="#fff" stroke-opacity=".06"')+T(x+16+j*90,y+46.800,t,10,Q,{w:500})+TR(x+88+j*90,y+46.800,pt[j],10.500,WH));
   // display
-  const dx=x+8,dy=y+57,dw=w-16,dh=112,pos=[.55,.42,.3][i];s+=well(dx,dy,dw,dh);
+  const dx=x+8,dy=y+57,dw=w-16,dh=112,pos=[.55,.42,.3][i];s+=look.display(dx,dy,dw,dh);
   if(i===0)s+=clip(dx,dy,dw,dh,table(dx+34,dy+6,dw-76,dh-4,TB.vowel,c,pos,{n:26,s:130,sx:.22,sy:.55,amp:.62}));
   if(i===1){const r=rng(8),N=74;let g='';for(let t=6;t>=0;t--)for(let q=0;q<N;q++){const v=clamp((.95/(1+q*.045)**1.1)*(.35+.65*Math.abs(Math.sin(q*(.71+t*.012)+q*q*.013)))*(.75+.35*r()));if(t%2===0)g+=P(`M${n(dx+18+q*4.250+t*2.500)} ${n(dy+dh-10-t*5)}v${n(-(dh-34)*v*(1-t*.05))}`,t?c:'#c9a4ff',t?1:2.300,`opacity="${n(t?.34-.035*t:.95)}" stroke-linecap="butt"`)}s+=clip(dx,dy,dw,dh,g)}
-  if(i===2)s+=clip(dx,dy,dw,dh,samp(dx+4,dy+4,dw-24,dh-6,c,21,{N:170,d:1.5})+R(dx+96,dy,74,dh,0,c,'opacity=".14"')+P(`M${dx+96} ${dy}v${dh}M${dx+170} ${dy}v${dh}`,c,1,'opacity=".7"')+grains(dx+99,dy,68,dh,c,5,22)+P(`M${dx+131} ${dy}v${dh}`,WH,1.5));
+  if(i===2)s+=clip(dx,dy,dw,dh,samp(dx+4,dy+4,dw-24,dh-6,c,21,{N:170,d:1.5})+R(dx+96,dy,74,dh,0,c,'opacity=".14"')+P(`M${dx+96} ${dy}v${dh}M${dx+170} ${dy}v${dh}`,c,1,'opacity=".7"')+P(`M${dx+131} ${dy}v${dh}`,WH,1.5));
   // position edge slider, as wide as the display is tall
   const ex=dx+dw-11;s+=R(ex,dy+20,5,dh-28,2.500,'#26242b')+R(ex,dy+20+(dh-28)*(1-pos),5,(dh-28)*pos,2.500,c,'opacity=".75"')+R(ex-3,dy+17+(dh-28)*(1-pos),11,6,3,WH);
   s+=T(dx+40,dy+17.500,['141 / 256','74 partials','48 ms'][i],10,Q,{x:'stroke="#0f0e11" stroke-width="4" paint-order="stroke" stroke-linejoin="round"'})+ic('pen',dx+dw-14,dy+11,Q,.62)+bt(dx+7,dy+6,26,['3D','3D','Fwd'][i],{h:15,z:9,on:i<2});
@@ -73,16 +75,16 @@ export function home(){let s='';const X=[138,516,894],w=374,y=50,h=286;
  const Y=342,HH=206;
  const FL=[[12,'Low Pass 24','lp',1,['A','B'],[.62,.45,.3,1,.5]],[264,'Vowel','bp',1,['B','C','D'],[.44,.6,.15,.8,.35]]];FL.forEach(([x,nm,icn,on,rt,v],i)=>{const w=246;s+=pan(x,Y,w,HH)+bar(x,Y,w)+pw(x+15,Y+14,IV)+T(x+28,Y+18,'Filter '+(i+1),11.500,WH)+dd(x+82,Y+4,156,nm,{i:icn,c:IV});
   const q=[];for(let m=0;m<=90;m++){const t=m/90;q.push([x+8+(w-16)*t,Y+110-66*(i?(.72*gauss(t,.2,.06)+.95*gauss(t,.42,.05)+.6*gauss(t,.72,.06)+.05):(.6/(1+Math.exp((t-.62)*30))+.42*gauss(t,.57,.05)))])}
-  s+=well(x+8,Y+34,w-16,78)+clip(x+8,Y+34,w-16,78,grid(x+8,Y+34,w-16,78,8,4)+layers(q,Y+112,IV,{n:4,w:1.8,f:.22}));const pk=q[i?38:52];s+=C(pk[0],pk[1],9,CY,'opacity=".22"')+C(pk[0],pk[1],4.500,'#19181c',`stroke="${WH}" stroke-width="1.8"`);
+  s+=look.display(x+8,Y+34,w-16,78)+clip(x+8,Y+34,w-16,78,grid(x+8,Y+34,w-16,78,8,4)+layers(q,Y+112,IV,{n:4,w:1.8,f:.22}));const pk=q[i?38:52];s+=C(pk[0],pk[1],9,CY,'opacity=".22"')+C(pk[0],pk[1],4.500,'#19181c',`stroke="${WH}" stroke-width="1.8"`);
   ['A','B','C','D','Sub',i?'F1':'F2'].forEach((t,j)=>{const c={A:OR,B:PU,C:BL,D:GR}[t]||IV;s+=bt(x+8+j*38.600,Y+118,36.500,t,{h:17,z:10,on:rt.includes(t),c})});
   ['Cutoff','Reso','Drive','Mix','Keys'].forEach((t,j)=>s+=K(x+30+j*46.500,Y+163,v[j],IV,t,j===0?{mod:i?[.3,.7]:[.4,.85],mc:i?YE:CY,live:i?.55:.7}:{}))});
  // envelopes
  {const x=516,w=330;s+=pan(x,Y,w,HH)+bar(x,Y,w);['Amp','Env 2','Env 3','Env 4'].forEach((t,i)=>{const a=x+4+i*81;if(i===1)s+=R(a,Y+3,78,23,6,'#3a3841')+R(a+.5,Y+3.500,77,22,5.500,'none','stroke="#fff" stroke-opacity=".12"');s+=T(a+10,Y+18,t,11,i===1?WH:Q)+ring(a+65,Y+14,YE,i<2)});
-  s+=well(x+8,Y+34,w-16,96)+grid(x+8,Y+34,w-16,96,12,4)+env(x+16,Y+43,w-34,82,[.08,.3,.5,.42],YE,{at:.42,n:6,hold:.22});
+  s+=look.display(x+8,Y+34,w-16,96)+grid(x+8,Y+34,w-16,96,12,4)+env(x+16,Y+43,w-34,82,[.08,.3,.5,.42],YE,{at:.42,n:6,hold:.22});
   ['Attack','Hold','Decay','Sustain','Release'].forEach((t,i)=>{const a=x+38+i*63.500;s+=K(a,Y+153,[.2,0.02,.42,.5,.55][i],YE,null,{r:13})+TC(a,Y+182,t,10,INK)+TC(a,Y+196,['12 ms','0 ms','340 ms','−6 dB','0.9 s'][i],10,Q)})}
  // LFOs
  {const x=852,w=416;s+=pan(x,Y,w,HH)+bar(x,Y,w);for(let i=0;i<8;i++){const a=x+4+(i?16:0)+i*49;if(i===0)s+=R(a,Y+3,63,23,6,'#3a3841')+R(a+.5,Y+3.500,62,22,5.500,'none','stroke="#fff" stroke-opacity=".12"');s+=T(a+8,Y+18,i?String(i+1):'LFO 1',11,i?Q:WH);s+=ring(a+(i?32:52),Y+14,[CY,PK][i]||CY,i<3)}
-  const wx=x+8,wy=Y+34,ww=300,wh=96;s+=well(wx,wy,ww,wh)+grid(wx,wy,ww,wh,16,4);
+  const wx=x+8,wy=Y+34,ww=300,wh=96;s+=look.display(wx,wy,ww,wh)+grid(wx,wy,ww,wh,16,4);
   const N=[[0,.12],[.14,.95],[.3,.32],[.44,.6],[.56,.6],[.68,.98],[.84,.2],[1,.12]],pp=[];for(let i=0;i<N.length-1;i++)for(let j=0;j<14;j++){const t=j/14,e=i%3===1?1-(1-t)**2.4:i%3===2?t**1.8:t*t*(3-2*t);pp.push([lerp(N[i][0],N[i+1][0],t),lerp(N[i][1],N[i+1][1],e)])}pp.push(N[7]);const M=q=>[wx+10+(ww-20)*q[0],wy+wh-8-(wh-18)*q[1]];
   s+=layers(pp.map(M),wy+wh-8,CY,{n:5,w:2,f:.3});N.forEach(q=>{const[a,b]=M(q);s+=C(a,b,3.500,'#19181c',`stroke="${CY}" stroke-width="1.6"`)});[.2,.31,.46,.62].forEach((t,i)=>{const q=M(pp[Math.round(t*98)]);s+=C(...q,i===3?8:5,WH,O(i===3?.2:.12))+C(...q,i===3?3.600:2.600,WH,O(i===3?1:.6))});
   const c=x+314;s+=dd(c,Y+34,94,'Drawn')+dd(c,Y+58,94,'Retrigger')+dd(c,Y+82,94,'Grid 16')+T(c+2,Y+121,'Per voice',10.500,INK)+tg(c+73,Y+112,1,CY);
@@ -143,7 +145,7 @@ export function blend(){let s='';const Kp=[[205,180,OR,1.02,124],[705,165,PU,.95
  s+=bt(24,62,58,'Blend',{on:1,h:22})+bt(86,62,58,'Morph',{h:22})+bt(148,62,58,'Vector',{h:22})+bt(872,62,58,'Random',{h:22});
  // cards
  SRC.forEach(([l,c,nm,icn,ty],j)=>{const x=948,w=320,y=50+j*151.500,h=145.500;s+=pan(x,y,w,h)+bar(x,y,w)+pw(x+15,y+14,c)+T(x+28,y+18.500,l,13,c,{w:700})+step(x+46,y+4,150,nm)+bt(x+202,y+4,34,'Solo',{z:10})+bt(x+240,y+4,72,'Open in Home',{z:9.500});
-  const e=x+8,z=y+34,ww=126,wh=103;s+=well(e,z,ww,wh);let g='';if(j===0)g=table(e+8,z+8,ww-14,wh-12,TB.vowel,c,.55,{n:16,s:80,amp:.6});if(j===1){const r=rng(8);for(let q=0;q<27;q++){const v=clamp(.95/(q+1)**.3*(.35+.9*r()));g+=P(`M${n(e+7+q*4.300)} ${z+wh-8}v${n(-(wh-22)*v)}`,c,2.600,`opacity="${n(.45+.5*v)}" stroke-linecap="butt"`)}}if(j===2)g=grains(e+6,z,ww-12,wh,c,12,40);if(j===3)g=samp(e+4,z+4,ww-8,wh-8,c,6,{N:70})+P(`M${e+22} ${z+8}v${wh-16}`,WH,1.400);s+=clip(e,z,ww,wh,g);
+  const e=x+8,z=y+34,ww=126,wh=103;s+=well(e,z,ww,wh);let g='';if(j===0)g=table(e+8,z+8,ww-14,wh-12,TB.vowel,c,.55,{n:16,s:80,amp:.6});if(j===1){const r=rng(8);for(let q=0;q<27;q++){const v=clamp(.95/(q+1)**.3*(.35+.9*r()));g+=P(`M${n(e+7+q*4.300)} ${z+wh-8}v${n(-(wh-22)*v)}`,c,2.600,`opacity="${n(.45+.5*v)}" stroke-linecap="butt"`)}}if(j===2)g=samp(e+4,z+4,ww-8,wh-8,c,21,{N:70,d:1.5})+R(e+30,z,46,wh,0,c,'opacity=".14"')+P(`M${e+30} ${z}v${wh}M${e+76} ${z}v${wh}`,c,1,'opacity=".7"')+P(`M${e+53} ${z}v${wh}`,WH,1.4);if(j===3)g=samp(e+4,z+4,ww-8,wh-8,c,6,{N:70})+P(`M${e+22} ${z+8}v${wh-16}`,WH,1.400);s+=clip(e,z,ww,wh,g);
   const lab=[['Position','Bend','Sync','Level'],['Position','Smear','Stretch','Level'],['Scan','Size','Spray','Level'],['Start','Tone','Loop','Level']][j],v=[[.55,.38,.2,.78],[.42,.55,.32,.6],[.36,.45,.62,.55],[.35,.6,.7,.55]][j];lab.forEach((t,i)=>s+=K(x+159+i*45,y+62,v[i],c,t));
   const sh=[.34,.31,.21,.14][j];s+=T(x+142,y+113,'In the blend',10,Q)+TR(x+312,y+113,Math.round(sh*100)+'%',11,WH)+R(x+142,y+122,170,5,2.500,'#0c0b0e')+R(x+142,y+122,170*sh,5,2.500,c)});
  // path

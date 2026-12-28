@@ -46,7 +46,7 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
 {
     Impl (SourceDisplay& d, Services& s, int i, Kind k)
         : Control (s.getProcessor().param (ids::source (i, "pos")), s.getProcessor().undoManager),
-          owner (d), services (s), proc (s.getProcessor()), source (i), kind (k), sound (s.getProcessor().engine.feedback.tap, i, 0), relief (k), spectrum (k), recording (k, i)
+          owner (d), services (s), proc (s.getProcessor()), source (i), kind (k), sound (s.getProcessor().engine.feedback.tap, i, 0), relief (k), spectrum (k), recording (k)
     {
         static const char* const names[] = { "on", "type", "size", "spray", "grains", "end", "lstart", "lend", "loop", "keys", "w1t", "w2t" };
         for (size_t p = 0; p < plain.size(); ++p) plain[p] = proc.apvts.getRawParameterValue (ids::source (i, names[p]));
@@ -166,7 +166,7 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
         clip (g, w, h);
         const auto c = colourOf (source, state.on);
         if (state.type == SourceType::wavetable) relief.paintStill (g, *data.table, state.flat, w, h, c);
-        else if (state.type == SourceType::sample || (state.type == SourceType::granular && kind != Kind::card))
+        else if (state.type == SourceType::sample || state.type == SourceType::granular)
         {
             recording.paintStill (g, *data.sample, w, h, c);
         }
@@ -213,7 +213,7 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
                 case SourceType::spectral: spectrum.paint (g, *data.spectrum, sound, w, h, state.position, ! state.flat, c); break;
                 case SourceType::granular:
                     if (presence().get() < 1.0f) clip (g, w, h);
-                    recording.paintGrains (g, *data.sample, { state.position, state.spray, state.size, state.grains }, sound, w, h, { c, mark });
+                    recording.paintGrains (g, *data.sample, { state.position, state.spray }, w, h, { c, mark });
                     break;
                 case SourceType::sample:
                     if (presence().get() < 1.0f) clip (g, w, h);

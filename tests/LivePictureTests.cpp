@@ -228,14 +228,14 @@ static test::Suite pictureChord ("picture: a chord never lights fewer bars than 
     check (alone >= 38 && above >= alone && after >= alone && chord >= alone, juce::String (alone) + " bars alone, " + juce::String (above) + " with a high note, " + juce::String (after) + " after it, " + juce::String (chord) + " in a chord");
 });
 
-static test::Suite pictureCard ("picture: the grains on a card are brighter than at rest", []
+static test::Suite pictureCard ("picture: grains on a card have their recording, brighter while it sounds", []
 {
     const float w = 126.0f, h = 103.0f;
     const auto& sample = *content().sources[0].sample;
+    const juce::Colour blue (0xff5b9bea);
     for (auto [grains, size] : { std::pair { 8, 200.0f }, { 24, 48.0f }, { 32, 60.0f } })
     {
-        const RecordingPicture::Grains look { 0.1f, 0.4f, size, grains };
-        auto light = [&] (float level, std::initializer_list<int> notes, float& loudness, int& shown)
+        auto light = [&] (float level, std::initializer_list<int> notes, float& loudness)
         {
             Rig r (SourceType::granular, LiveSound::grains);
             r.s.sources[0].grains = grains;
@@ -243,7 +243,7 @@ static test::Suite pictureCard ("picture: the grains on a card are brighter than
             r.knob (target::source (0, target::spray), 40.0f);
             r.knob (target::source (0, target::size), size);
             r.knob (target::source (0, target::level), level);
-            RecordingPicture picture (Kind::card, 0);
+            RecordingPicture picture (Kind::card);
             for (int n : notes) r.on (n);
             double sum = 0.0;
             for (int i = 0; i < 40; ++i)
@@ -252,75 +252,61 @@ static test::Suite pictureCard ("picture: the grains on a card are brighter than
                 picture.follow (r.live, kFrame);
                 picture.updateGrains (r.live, sample, kFrame);
                 if (i < 20 || i % 4 != 0) continue;
-                const auto image = drawn (w, h, [&] (juce::Graphics& g) { style::well (g, { 0.0f, 0.0f, w, h }, 8.0f); picture.paintGrains (g, sample, look, r.live, w, h, { juce::Colour (0xff5b9bea), juce::Colours::white }); });
+                const auto image = drawn (w, h, [&] (juce::Graphics& g)
+                {
+                    style::well (g, { 0.0f, 0.0f, w, h }, 8.0f);
+                    if (picture.getPresence().get() < 1.0f) picture.paintStill (g, sample, w, h, blue);
+                    picture.paintGrains (g, sample, { 0.1f, 0.4f }, w, h, { blue, juce::Colours::white });
+                });
                 for (int y = 0; y < image.getHeight(); ++y) for (int x = 0; x < image.getWidth(); ++x) { const auto c = image.getPixelAt (x, y); sum += 0.2 * (0.3 * c.getRed() + 0.59 * c.getGreen() + 0.11 * c.getBlue()) / (image.getWidth() * image.getHeight()); }
             }
             loudness = r.live.getLoudness();
-            shown = 0;
-            for (int i = 0; i < r.live.getNumGrains(); ++i) shown += picture.circleOf (r.live.getGrains()[i], look, w, h).strength > 0.0f ? 1 : 0;
             return sum;
         };
         float loud = 0.0f;
-        int shown = 0;
-        const double still = light (80.0f, {}, loud, shown);
+        const double still = light (80.0f, {}, loud);
         for (int k = 0; k < 4; ++k)
         {
             const bool chord = (k & 1) != 0;
             const float level = k < 2 ? 80.0f : 42.0f;
-            const double sounding = chord ? light (level, { 45, 52, 57, 60, 64 }, loud, shown) : light (level, { 57 }, loud, shown);
-            check (sounding > still && shown < 48, juce::String (grains) + " grains of " + str (size, 0) + " ms, " + (chord ? "a chord" : "a note") + " at loudness " + str (loud) + ": " + str (still, 1) + " -> " + str (sounding, 1) + ", " + juce::String (shown) + " of " + "them drawn");
+            const double sounding = chord ? light (level, { 45, 52, 57, 60, 64 }, loud) : light (level, { 57 }, loud);
+            check (sounding > still, juce::String (grains) + " grains of " + str (size, 0) + " ms, " + (chord ? "a chord" : "a note") + " at loudness " + str (loud) + ": " + str (still, 1) + " -> " + str (sounding, 1));
         }
     }
 });
 
-static test::Suite pictureGrains ("picture: the circles are the grains that sound", []
+static test::Suite pictureGrains ("picture: the outline is lit where the grains read", []
 {
     for (auto kind : { Kind::large, Kind::strip, Kind::card })
     {
-        const float w = kind == Kind::large ? kWide : kind == Kind::card ? 126.0f : 108.0f, h = kind == Kind::large ? kHigh : kind == Kind::card ? 103.0f : 52.0f;
         Rig r (SourceType::granular, LiveSound::grains);
         r.s.sources[0].grains = 9;
         r.knob (target::source (0, target::pos), 40.0f);
         r.knob (target::source (0, target::spray), 45.0f);
         r.knob (target::source (0, target::size), 180.0f);
-        RecordingPicture picture (kind, 0);
+        RecordingPicture picture (kind);
         const auto& sample = *content().sources[0].sample;
-        const RecordingPicture::Grains look { 0.4f, 0.45f, 180.0f, 9 };
+        auto frame = [&] { r.frame(); picture.follow (r.live, kFrame); picture.updateGrains (r.live, sample, kFrame); };
         for (int note : { 60, 67 }) r.on (note);
-        int found = 0, moved = 0;
-        double worst = 0.0;
-        std::map<std::uint32_t, RecordingPicture::Circle> before;
+        int found = 0;
+        float dimmest = 1.0f, outside = 0.0f, moved = 0.0f, last = 0.0f;
         for (int i = 0; i < 45; ++i)
         {
-            r.frame();
-            picture.follow (r.live, kFrame);
-            picture.updateGrains (r.live, sample, kFrame);
-            std::array<SoundingGrain, 64> real;
-            const int n = r.engine.feedback.tap.readGrains (0, real.data());
-            check (n >= 12, "two notes of nine grains: " + juce::String (n));
-            std::map<std::uint32_t, RecordingPicture::Circle> now;
-            for (int k = 0; k < r.live.getNumGrains(); ++k) { const auto c = picture.circleOf (r.live.getGrains()[k], look, w, h); now[c.id] = c; }
-            for (int k = 0; k < n; ++k)
-            {
-                const auto& g = real[(size_t) k];
-                const auto c = now.find (g.id);
-                check (c != now.end(), "each grain has its circle");
-                if (c == now.end()) continue;
-                ++found;
-                const float x = c->second.x, y = c->second.y, radius = c->second.radius;
-                check (x > 0.0f && x < w && y > 0.0f && y < h && radius > 1.0f && radius < 0.3f * h, "it is in the picture: " + str (x) + ", " + str (y) + ", " + str (radius));
-                if (kind != Kind::card) worst = juce::jmax (worst, (double) std::abs (x - (4.0f + (w - (kind == Kind::large ? 24.0f : 8.0f)) * g.place)));
-                if (const auto b = before.find (g.id); b != before.end()) { check (std::abs (b->second.y - y) < 0.01f, "it keeps its height"); moved += std::abs (b->second.x - x) > 0.05f ? 1 : 0; }
-            }
-            before = now;
+            frame();
+            for (int k = 0; k < r.live.getNumGrains(); ++k)
+                if (const auto& g = r.live.getGrains()[k]; g.loudness > 0.35f) { ++found; dimmest = juce::jmin (dimmest, picture.getLight (g.place)); }
+            // 45 % spray reach a tenth of the recording to each side of the position
+            for (float place : { 0.05f, 0.2f, 0.65f, 0.95f }) outside = juce::jmax (outside, picture.getLight (place));
+            const float here = picture.getLight (0.4f);
+            moved += std::abs (here - std::exchange (last, here));
         }
-        check (worst < 0.01 && found > 400, "where they read, to " + str (worst, 4) + " px");
-        check (moved > 200, "and they move as they read on: " + juce::String (moved));
+        check (found > 100 && dimmest > 0.12f, "light at each of " + juce::String (found) + " grains that are loud enough: " + str (dimmest));
+        check (outside < 0.02f, "none where nothing is read: " + str (outside));
+        check (moved > 1.0f, "and it moves: " + str (moved));
+        for (int note : { 60, 67 }) r.off (note);
+        for (int i = 0; i < 120; ++i) frame();
+        check (! picture.isMoving() && picture.getLight (0.4f) < 0.01f, "dark and still behind the sound");
     }
-    // a small grain is not as large, a faint one neither
-    RecordingPicture picture (Kind::large, 0);
-    auto radius = [&picture] (float seconds, float loudness) { return picture.circleOf ({ 0.5f, loudness, seconds, 0.0f, 1 }, { 0.5f, 0.5f, 50.0f, 8 }, kWide, kHigh).radius; };
-    check (radius (0.2f, 0.6f) > 1.3f * radius (0.05f, 0.6f) && radius (0.05f, 0.6f) > 1.5f * radius (0.05f, 0.15f), "longer and louder ones are larger");
 });
 
 static test::Suite pictureManyGrains ("picture: more grains than room do not pulse", []
@@ -340,14 +326,14 @@ static test::Suite pictureManyGrains ("picture: more grains than room do not pul
         least = juce::jmin (least, sum);
         most = juce::jmax (most, sum);
     }
-    check (most < 1.35f * least, "all circles together stay as strong as the sound does: " + str (least) + " to " + str (most));
+    check (most < 1.35f * least, "all grains together stay as strong as the sound does: " + str (least) + " to " + str (most));
 });
 
 static test::Suite pictureRecording ("picture: a recording is lit where it is read, as much as it sounds there", []
 {
     const auto& sample = *content().sources[0].sample;
     Rig r (SourceType::sample, 0);
-    RecordingPicture picture (Kind::large, 0);
+    RecordingPicture picture (Kind::large);
     RecordingPicture::Places places { 0.0f, 1.0f, 0.0f, 1.0f, false, -1, {} };
     auto step = [&]
     {
@@ -377,7 +363,7 @@ static test::Suite pictureRecordingRange ("picture: a recording keeps out of its
 {
     const auto& sample = *content().sources[0].sample;
     Rig r (SourceType::sample, 0);
-    RecordingPicture picture (Kind::large, 0);
+    RecordingPicture picture (Kind::large);
     r.on (60);
     RecordingPicture::Places places { 0.0f, 1.0f, 0.0f, 1.0f, false, -1, {}, 0.0f };
     places.at.fill (-1.0f);

@@ -3,11 +3,10 @@
 
 /*  The picture of a recording, for a source that plays it as it is and for one that plays grains of it.
 
-    In silence: its outline, what of it is played, and a cloud of circles as large and as many as the settings make the grains.
+    In silence: its outline and what of it is played; for grains, the stretch they are taken from.
 
-    While the source sounds, the outline is lit and swells where it is read, as much as is heard from there. The circles are the grains that
-    sound: across, where each of them reads; as large as it is long and loud; their height only tells them apart. From the place where a
-    note reads, its loudness runs along the outline to both sides, weaker with the distance: what one sees further away was heard a moment
+    While the source sounds, the outline is lit and swells where it is read, as much as is heard from there: with grains, wherever one of them
+    reads. From the place where a note reads, its loudness runs along the outline to both sides, weaker with the distance: what one sees further away was heard a moment
     earlier (Presence::kWay seconds from one end to the other). A place that a note has passed glows for a moment. */
 
 namespace stsynth
@@ -24,10 +23,9 @@ class RecordingPicture
 {
 public:
     using Kind = SourceDisplay::Kind;
-    RecordingPicture (Kind, int source);
-    ~RecordingPicture();
+    explicit RecordingPicture (Kind);
 
-    struct Grains { float position, spray, size; int count; };      // 0..1, 0..1, ms
+    struct Grains { float position, spray; };                       // 0..1
     struct Places
     {
         float position, end, loopFrom, loopTo;                      // 0..1
@@ -43,7 +41,7 @@ public:
     /** For a picture that has not been drawn for a while, or shows something else from now on. */
     void rest() noexcept;
     const Presence& getPresence() const noexcept { return presence; }
-    bool isMoving() const noexcept { return presence.isMoving() || gathered < 1.0f; }
+    bool isMoving() const noexcept { return presence.isMoving(); }
 
     /** What only the recording changes. */
     void paintStill (juce::Graphics&, const SampleData&, float w, float h, juce::Colour);
@@ -51,28 +49,21 @@ public:
     /** Once per frame, after LiveSound::update(), and then one of the two updates. */
     void follow (const LiveSound& s, double dt) noexcept { presence.update (s, dt); }
     void updateGrains (const LiveSound&, const SampleData&, double dt);
-    void paintGrains (juce::Graphics&, const SampleData&, const Grains&, const LiveSound&, float w, float h, Colours);
+    void paintGrains (juce::Graphics&, const SampleData&, const Grains&, float w, float h, Colours);
 
     /** `level`: of each voice, envelope and velocity. */
     void updatePlaces (const LiveSound&, const SampleData&, const Places&, const std::array<float, kMaxVoices>& level, double dt);
     void paintPlaces (juce::Graphics&, const SampleData&, const Places&, float w, float h, Colours);
 
-    struct Circle { float x, y, radius, strength; std::uint32_t id; };
-    /** A grain as it is drawn, in a display of w x h. Strength 0: it is left out. */
-    Circle circleOf (const SoundingGrain&, const Grains&, float w, float h) const noexcept;
     /** How bright the outline is there, 0..1. */
     float getLight (float place) const noexcept;
 
 private:
     const Kind kind;
     Waveform wave;
-    class Cloud;
-    std::unique_ptr<Cloud> cloud;
     Presence presence;
     LiveCanvas canvas;
-    float gathered = 0.0f;                          // how much of the cloud is there: none while grains sound
     float crowd = 1.0f;                             // smaller, the more grains sound at once
-    float share = 1.0f;                             // of the grains that are drawn: on a card they would be too many and too small
     std::vector<float> lit, trail;                  // along the outline: lit now; what notes have left behind
     std::array<float, kMaxVoices> before {}, voiced {};         // of the voices: where they were, how loud they are now
     std::array<double, kMaxVoices> since {};                    // seconds since they began

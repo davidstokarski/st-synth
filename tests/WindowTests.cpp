@@ -568,8 +568,8 @@ static test::Suite hostStops ("Window: the host stops in the middle of a chord",
             for (auto& [what, found] : differing())
             {
                 const auto& [n, area] = found;
-                // the last velocity stays; the chorus, the cloud of grains and the rings behind the circle stand still wherever they were
-                if (what == "Velocity Curve" || what == "Chorus" || what == "C Position" || (v == ViewKind::chord && (what == "window" || n < 80))) continue;
+                // the last velocity stays; the chorus and the rings behind the circle stand still wherever they were
+                if (what == "Velocity Curve" || what == "Chorus" || (v == ViewKind::chord && (what == "window" || n < 80))) continue;
                 if (what == "Keyboard") check (area.getWidth() <= (byPad ? 26 : 23 * 26), name + ": only what is held stays lit on the keys, " + area.toString());
                 else check (false, name + ": " + what + " still shows " + juce::String (n) + " pixels of it in " + area.toString());
             }

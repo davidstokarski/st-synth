@@ -2,7 +2,7 @@
 #include "Style.h"
 
 /*  A display that is drawn anew thirty times a second while its source sounds. Dozens of soft edged paths would cost several milliseconds
-    a frame; bars, discs and light are therefore put into the pixels of one image by hand, which goes to the window in one piece.
+    a frame; bars and light are therefore put into the pixels of one image by hand, which goes to the window in one piece.
     Units are those of the display, from its upper left corner; the alpha of a colour is how strong it is. Message thread. */
 
 namespace stsynth
@@ -24,7 +24,6 @@ public:
     void keepClear (float y) noexcept { first = juce::jlimit (0, high, juce::roundToInt (y * scale)); }
     /** Upright, with round ends; `x` is its middle. */
     void bar (float x, float top, float bottom, float width, juce::Colour) noexcept;
-    void disc (float x, float y, float radius, juce::Colour fill, juce::Colour ring) noexcept;
     /** Falls off from the middle to nothing at `radius`. */
     void light (float x, float y, float radius, juce::Colour) noexcept;
     void end (juce::Graphics&, float opacity);

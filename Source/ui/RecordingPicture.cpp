@@ -7,13 +7,6 @@ namespace
 {
     /** How strong a grain is drawn. It is one of many, and its voice one of several: at -15 dB it is as good as loud. */
     float seen (float loudness) noexcept { const float x = 2.2f * loudness; return x / std::cbrt (1.0f + x * x * x); }
-    /** Whether a grain is among the `share` that is drawn: decided by its number, so for all its life; softly while the share changes. */
-    float chosen (std::uint32_t id, float share) noexcept
-    {
-        if (share >= 1.0f) return 1.0f;
-        const float place = (float) std::fmod ((id & 0xffffu) * 0.7548777 + (id >> 16) * 0.5698403, 1.0);
-        return juce::jlimit (0.0f, 1.0f, (share - place) * 12.0f + 0.5f);
-    }
 }
 
 void Waveform::read (const SampleData& d, int points)
@@ -41,50 +34,12 @@ void Waveform::read (const SampleData& d, int points)
 }
 
 //==============================================================================
-/** Circles for the settings: all over the spray in no visible order. They stand still. */
-class RecordingPicture::Cloud
-{
-public:
-    explicit Cloud (int seed) : random (seed) {}
-    void setCount (int n)
-    {
-        while ((int) circles.size() < n) circles.push_back (another());
-        circles.resize ((size_t) n);
-    }
-    /** `middle` and `reach`: x of the position and how far the spray goes to each side. */
-    template <typename Draw> void each (float middle, float reach, float h, float scale, Draw&& draw) const
-    {
-        for (const auto& p : circles)
-        {
-            const float strength = std::sqrt (std::sin (juce::MathConstants<float>::pi * juce::jlimit (0.0f, 1.0f, p.age)));
-            const float r = (2.0f + p.size * p.size * h * 0.16f * scale) * (0.55f + 0.45f * strength);
-            draw (juce::Point<float> (middle + p.place * juce::jmax (0.0f, reach - 0.7f * r), h * (0.15f + 0.7f * p.y)), r, (0.08f + 0.32f * p.glow) * strength, 0.7f * strength);
-        }
-    }
-private:
-    struct Circle { float place, y, size, glow, age; };
-    std::vector<Circle> circles;
-    juce::Random random;
-    int count = 0;
-    Circle another()
-    {
-        // steps of these two fill an area evenly, where pure chance would clump
-        ++count;
-        const float across = std::fmod ((float) count * 0.7549f + 0.12f * random.nextFloat(), 1.0f), y = std::fmod ((float) count * 0.5698f + 0.12f * random.nextFloat(), 1.0f);
-        const float place = 2.0f * across - 1.0f, size = random.nextFloat(), glow = random.nextFloat();
-        random.nextFloat();
-        return { place, y, size, glow, 0.18f + 0.64f * random.nextFloat() };
-    }
-};
-
-//==============================================================================
-RecordingPicture::RecordingPicture (Kind k, int source) : kind (k), cloud (std::make_unique<Cloud> (source + 5)) { rest(); }
-RecordingPicture::~RecordingPicture() = default;
+RecordingPicture::RecordingPicture (Kind k) : kind (k) { rest(); }
 void RecordingPicture::forget() { wave = {}; rest(); }
 void RecordingPicture::rest() noexcept
 {
     presence = {};
-    gathered = crowd = share = 1.0f;
+    crowd = 1.0f;
     lit.assign ((size_t) points() + 1, 0.0f);
     trail = lit;
     before.fill (-1.0f);
@@ -168,41 +123,15 @@ float RecordingPicture::getLight (float place) const noexcept
 void RecordingPicture::updateGrains (const LiveSound& s, const SampleData& d, double dt)
 {
     read (d);
-    // the cloud at rest makes room as far as there is sound to take its place, within a tenth of a second: a quiet source would leave the card empty
-    const float room = juce::jmin (1.0f, 3.2f * presence.getHold() * Presence::heightOf (s.isMoving() ? s.getLoudness() : 0.0f)), stays = 1.0f - room;
-    gathered = juce::jlimit (juce::jmin (gathered, stays), juce::jmax (gathered, stays), gathered + (float) dt * (gathered > stays ? -1.0f / 0.1f : 1.0f / 0.4f));
     float sum = 0.0f;
     for (int i = 0; i < s.getNumGrains(); ++i) sum += seen (s.getGrains()[i].loudness);
-    const float soon = (float) -std::expm1 (-dt / 0.15);
-    if (kind == Kind::card) share += (juce::jmin (1.2f, 28.0f / (float) juce::jmax (1, s.getNumGrains())) - share) * soon;
-    const float goal = 1.0f / std::sqrt (1.0f + juce::jmax (0.0f, sum * juce::jmin (1.0f, share) - 5.0f) / (kind == Kind::card ? 14.0f : 7.0f));
-    crowd += (goal - crowd) * soon;
+    crowd += (1.0f / std::sqrt (1.0f + juce::jmax (0.0f, sum - 5.0f) / 7.0f) - crowd) * (float) -std::expm1 (-dt / 0.15);
     std::fill (lit.begin(), lit.end(), 0.0f);
-    for (int i = 0; i < s.getNumGrains(); ++i) { const auto& g = s.getGrains()[i]; shine (g.place, 0.6f * seen (g.loudness) * crowd, 0.022f); }
-}
-
-RecordingPicture::Circle RecordingPicture::circleOf (const SoundingGrain& g, const Grains& look, float w, float h) const noexcept
-{
-    // evenly spread, and not the same for all voices
-    const float across = (float) std::fmod ((g.id & 0xffffu) * 0.6180340 + (g.id >> 16) * 0.3247180, 1.0), longer = juce::jlimit (0.45f, 1.7f, std::pow (g.seconds / 0.048f, 0.35f)) * (kind == Kind::strip ? 0.8f : 1.0f);
-    // on a card there is no outline that is lit: the circles have all the light, so quiet ones have more of it
-    const bool card = kind == Kind::card;
-    const float loud = card ? std::pow (seen (g.loudness), 0.6f) * chosen (g.id, share) : seen (g.loudness), y = h * (0.15f + 0.7f * across);
-    const float r = card ? 2.0f + h * 0.165f * longer * crowd * loud : 1.5f + h * 0.14f * longer * crowd * loud;
-    float x;
-    if (kind == Kind::card)                 // the cloud alone, as wide as the spray lets it be
-    {
-        const float reach = juce::jmax (0.02f, 0.5f * look.spray * look.spray), room = w * 0.5f - 4.0f;
-        const float off = juce::jlimit (-1.0f, 1.0f, (g.place - look.position) / reach);
-        x = w * 0.5f + off * juce::jmax (0.0f, room * (0.4f + 0.6f * std::sqrt (look.spray)) - 0.7f * r);
-    }
-    else { const auto wide = placeOfWave (w, h); x = wide.getX() + wide.getWidth() * g.place; }
-    return { x, y, r, loud, g.id };
+    for (int i = 0; i < s.getNumGrains(); ++i) { const auto& g = s.getGrains()[i]; shine (g.place, 0.85f * seen (g.loudness) * crowd, 0.03f); }
 }
 
 void RecordingPicture::paintSpray (juce::Graphics& g, const Grains& look, float w, float h, Colours c) const
 {
-    if (kind == Kind::card) return;
     const auto r = placeOfWave (w, h);
     const float reach = 0.5f * look.spray * look.spray;                                     // as the voice spreads them
     const float a = r.getX() + r.getWidth() * juce::jmax (0.0f, look.position - reach), b = r.getX() + r.getWidth() * juce::jmin (1.0f, look.position + reach);
@@ -214,77 +143,23 @@ void RecordingPicture::paintSpray (juce::Graphics& g, const Grains& look, float 
 }
 void RecordingPicture::paintScan (juce::Graphics& g, const Grains& look, float w, float h, Colours c) const
 {
-    if (kind == Kind::card) return;
     const auto r = placeOfWave (w, h);
     g.setColour (c.mark);
     g.fillRect (r.getX() + r.getWidth() * look.position - 0.75f, 0.0f, 1.5f, h);
 }
 
-void RecordingPicture::paintGrains (juce::Graphics& g, const SampleData& d, const Grains& look, const LiveSound& s, float w, float h, Colours c)
+void RecordingPicture::paintGrains (juce::Graphics& g, const SampleData& d, const Grains& look, float w, float h, Colours c)
 {
-    cloud->setCount (look.count);
-    const auto r = placeOfWave (w, h);
-    const float scale = juce::jlimit (0.45f, 1.7f, std::pow (look.size / 48.0f, 0.35f)) * (kind == Kind::strip ? 0.8f : 1.0f);
-    const float spread = 0.5f * look.spray * look.spray;
-    const float a = r.getX() + r.getWidth() * juce::jmax (0.0f, look.position - spread), b = r.getX() + r.getWidth() * juce::jmin (1.0f, look.position + spread);
-    const float middle = kind == Kind::card ? w * 0.5f : (a + b) * 0.5f, reach = kind == Kind::card ? (w * 0.5f - 4.0f) * (0.4f + 0.6f * std::sqrt (look.spray)) : (b - a) * 0.5f;
-    if (presence.get() < 1.0f)
+    auto marks = [&] (juce::Graphics& to)
     {
-        if (kind == Kind::strip) g.reduceClipRegion (0, 15, (int) w, (int) h);
-        paintSpray (g, look, w, h, c);
-        cloud->each (middle, reach, h, scale, [&] (juce::Point<float> at, float radius, float fill, float ring)
-        {
-            const auto circle = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (at);
-            g.setColour (c.source.withAlpha (fill * gathered));
-            g.fillEllipse (circle);
-            g.setColour (c.source.withAlpha (ring * gathered));
-            juce::Path edge;                    // two circles cost far less than a stroke
-            edge.setUsingNonZeroWinding (false);
-            edge.addEllipse (circle.expanded (0.4f));
-            edge.addEllipse (circle.reduced (0.4f));
-            g.fillPath (edge);
-        });
-        paintScan (g, look, w, h, c);
-    }
+        if (kind == Kind::strip) to.reduceClipRegion (0, 15, (int) w, (int) h);
+        paintSpray (to, look, w, h, c);
+        paintScan (to, look, w, h, c);
+    };
+    if (presence.get() < 1.0f) { const juce::Graphics::ScopedSaveState saved (g); marks (g); }
     if (presence.get() <= 0.0f) return;
-
     canvas.begin (g, w, h);
-    canvas.draw ([&] (juce::Graphics& p)
-    {
-        if (kind != Kind::card) { read (d); paintWave (p, r, c.source, true); }
-        if (kind == Kind::strip) p.reduceClipRegion (0, 15, (int) w, (int) h);
-        paintSpray (p, look, w, h, c);
-    });
-    canvas.keepClear (above());
-    if (gathered > 0.0f)
-        cloud->each (middle, reach, h, scale, [&] (juce::Point<float> at, float radius, float fill, float ring) { canvas.disc (at.x, at.y, radius, c.source.withAlpha (fill * gathered), c.source.withAlpha (ring * gathered)); });
-    // many at one place are filled less, so that one still sees circles there
-    float sum = 0.0f, mean = 0.0f, square = 0.0f, covered = 0.0f;
-    for (int i = 0; i < s.getNumGrains(); ++i)
-    {
-        const auto x = circleOf (s.getGrains()[i], look, w, h);
-        sum += x.strength;
-        mean += x.strength * x.x;
-        square += x.strength * x.x * x.x;
-        covered += x.strength * x.strength * juce::MathConstants<float>::pi * x.radius * x.radius;
-    }
-    mean /= juce::jmax (0.01f, sum);
-    const float wide = 3.5f * std::sqrt (juce::jmax (0.0f, square / juce::jmax (0.01f, sum) - mean * mean)) + 0.28f * h;
-    const float thin = 1.0f / std::sqrt (1.0f + 0.7f * juce::jmax (0.0f, covered / (wide * h * 0.85f) - 0.5f));
-    for (int i = 0; i < s.getNumGrains(); ++i)
-    {
-        const auto x = circleOf (s.getGrains()[i], look, w, h);
-        const bool card = kind == Kind::card;
-        const auto light = c.source.interpolatedWith (juce::Colours::white, card ? 0.4f * x.strength * x.strength : 0.12f + 0.38f * x.strength);
-        if (x.strength <= 0.0f) continue;
-        const float fill = card ? 0.52f * x.strength : 0.05f + 0.33f * x.strength * x.strength;
-        canvas.disc (x.x, x.y, x.radius, light.withAlpha (fill * thin), light.withAlpha (juce::jmin (1.0f, 1.1f * x.strength)));
-    }
-    canvas.draw ([&] (juce::Graphics& p)
-    {
-        if (kind == Kind::strip) p.reduceClipRegion (0, 15, (int) w, (int) h);
-        paintScan (p, look, w, h, c);
-    });
+    canvas.draw ([&] (juce::Graphics& p) { read (d); paintWave (p, placeOfWave (w, h), c.source, true); marks (p); });
     canvas.end (g, presence.get());
 }
 
