@@ -20,7 +20,8 @@ may still change until the first release.
 
 ## Three views
 
-The tabs at the top left change the page. Keys, wheels, clip, arpeggiator and scale stay where they are.
+The tabs at the top left change the page. Keys, wheels, clip, arpeggiator and scale stay where they are. The light behind the controls shows where
+the sound goes: each source's colour runs to the filters it is routed to, and moves with its loudness.
 
 | View | What it is for |
 |---|---|
@@ -54,10 +55,14 @@ The tabs at the top left change the page. Keys, wheels, clip, arpeggiator and sc
 - **Four envelopes** with curves you bend, **eight LFOs** you draw or choose, one for each note or one for all, in time with the song or free.
 - **Eight macros**, and velocity, note, mod wheel, pressure (per note, too), random and pitch bend as further sources of modulation.
   Up to 64 routes, all in one table.
-- **Eight effects** in any order: drive, chorus, phaser, delay, reverb, EQ, compressor, width.
+- **Eight effects** in any order: drive (seven kinds of gear), chorus (Ensemble, Dimension, Vintage), phaser, delay (Tape, Bucket, Clean, Cloud),
+  reverb (ten rooms, from a small one to Halo, which climbs in octaves, and Nebula, which never stands still), EQ, compressor, width.
+  **Duck** holds a delay or reverb back while you play and lets it come forward when you stop.
+- **Warmth**, at the bottom of the window: the last stage every sound passes. It holds back highs that stand still, rounds the top and the
+  peaks, and adds a little density. 0 % leaves the sound exactly as it is.
 - **Arpeggiator**, **four clips** of up to eight bars that a held key plays transposed, and a **scale** that keys are held to.
   They keep to the beat of the song; while it stands still they begin with the first key.
-- Up to 16 voices, poly or mono, legato, glide, drift. Oversampling 1x, 2x or 4x, always with the same latency (half a millisecond).
+- Up to 16 voices, poly or mono, legato, glide. **Drift** lets copies, partials and notes stray a little, each by itself; at 0 all is exact. Oversampling 1x, 2x or 4x, always with the same latency (half a millisecond).
 - All MIDI channels play the same sound. There is no MPE.
 
 ## Your own sounds
@@ -97,7 +102,7 @@ cmake --build build
 auval -v aumu Stsy StAu
 ```
 
-Builds are copied to `~/Library/Audio/Plug-Ins/{VST3,Components}`.
+Builds are copied to `~/Library/Audio/Plug-Ins/{VST3,Components}`; with `-DST_COPY_AFTER_BUILD=OFF` they stay in `build`.
 
 ## Test
 

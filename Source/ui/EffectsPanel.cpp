@@ -454,7 +454,7 @@ private:
 juce::String typeTip (Fx f, int type)
 {
     static const std::array<std::vector<const char*>, (size_t) kNumFx> all { {
-        { "Tube: round and lopsided, warm below", "Tape: soft at the top, dense in the middle", "Transformer: weight in the bass, clear above", "Diode: hard edges, harsh when pushed", "Soft: gives way gently", "Fold: turns back at the ceiling, metallic", "Crush: coarse steps, an old converter" },
+        { "Tube: round and warm, with an octave that grows with the level", "Tape: dense, a little fuller below and softer at the top the more you give it", "Transformer: weight in the bass, clean above", "Diode: nearly clean at first, then it pushes the middle forward and bites", "Soft: holds a chord together, with the least colour of its own", "Fold: turns back at the ceiling, metallic", "Crush: coarse steps, an old converter" },
         { "Ensemble: many copies in slow circles, lush", "Dimension: wide without any wobble", "Vintage: two soft copies that sway" },
         {},
         { "Tape: rounder and darker each time, never quite steady", "Bucket: soft and dark, the longer the time the darker", "Clean: every echo like the first", "Cloud: echoes that melt into each other" },
@@ -493,7 +493,7 @@ const std::vector<Start>& startsOf (Fx f)
         { { "Dotted walk",    { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/8 D") }, { "feedback", 42 }, { "tone", -20 }, { "width", 70 }, { "mix", 25 }, { "duck", 0 } } },
           { "Slapback",       { { "type", type (DelayType::tape) }, { "sync", 0 }, { "time", 95 }, { "feedback", 8 }, { "tone", -5 }, { "width", 0 }, { "mix", 30 }, { "duck", 0 } } },
           { "Worn loop",      { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/4 D") }, { "feedback", 66 }, { "tone", -35 }, { "width", 40 }, { "mix", 32 }, { "duck", 20 } } },
-          { "Out of the way", { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/8 D") }, { "feedback", 52 }, { "tone", -15 }, { "width", 80 }, { "mix", 42 }, { "duck", 75 } } },
+          { "Out of the way", { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/8 D") }, { "feedback", 48 }, { "tone", -15 }, { "width", 80 }, { "mix", 32 }, { "duck", 60 } } },
           { "Dark tunnel",    { { "type", type (DelayType::bucket) }, { "sync", 1 }, { "div", div ("1/4 D") }, { "feedback", 78 }, { "tone", -65 }, { "width", 50 }, { "mix", 35 }, { "duck", 0 } } },
           { "Hand to hand",   { { "type", type (DelayType::bucket) }, { "sync", 0 }, { "time", 240 }, { "feedback", 55 }, { "tone", -20 }, { "width", 60 }, { "mix", 30 }, { "duck", 0 } } },
           { "Quarter echo",   { { "type", type (DelayType::clean) }, { "sync", 1 }, { "div", div ("1/4") }, { "feedback", 35 }, { "tone", -10 }, { "width", 30 }, { "mix", 22 }, { "duck", 0 } } },
@@ -502,7 +502,7 @@ const std::vector<Start>& startsOf (Fx f)
         { { "Wooden room",    { { "type", type (ReverbType::room) }, { "decay", 0.6f }, { "size", 30 }, { "predelay", 4 }, { "tone", -10 }, { "mix", 25 }, { "duck", 0 } } },
           { "Bright plate",   { { "type", type (ReverbType::plate) }, { "decay", 1.8f }, { "size", 50 }, { "predelay", 12 }, { "tone", 20 }, { "mix", 28 }, { "duck", 0 } } },
           { "Long hall",      { { "type", type (ReverbType::hall) }, { "decay", 3.6f }, { "size", 75 }, { "predelay", 24 }, { "tone", -8 }, { "mix", 32 }, { "duck", 0 } } },
-          { "Behind the player", { { "type", type (ReverbType::hall) }, { "decay", 4.5f }, { "size", 80 }, { "predelay", 40 }, { "tone", -15 }, { "mix", 45 }, { "duck", 75 } } },
+          { "Behind the player", { { "type", type (ReverbType::hall) }, { "decay", 4.5f }, { "size", 80 }, { "predelay", 40 }, { "tone", -15 }, { "mix", 34 }, { "duck", 55 } } },
           { "Stone nave",     { { "type", type (ReverbType::cathedral) }, { "decay", 8.0f }, { "size", 95 }, { "predelay", 45 }, { "tone", -20 }, { "mix", 38 }, { "duck", 0 } } },
           { "Wire and coil",  { { "type", type (ReverbType::spring) }, { "decay", 2.2f }, { "size", 45 }, { "predelay", 0 }, { "tone", 5 }, { "mix", 30 }, { "duck", 0 } } },
           { "Slow bloom",     { { "type", type (ReverbType::bloom) }, { "decay", 6.0f }, { "size", 85 }, { "predelay", 0 }, { "tone", -5 }, { "mix", 50 }, { "duck", 0 } } },
