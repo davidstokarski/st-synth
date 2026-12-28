@@ -1,5 +1,6 @@
 #include "FxParts.h"
 #include "Modulators.h"
+#include "Space.h"
 
 /*  The chain: who comes after whom, who is on, and the glides between one setting and the next. The effects are in Fx*.cpp. */
 
@@ -325,7 +326,7 @@ double Effects::getTailSeconds (const Settings& s) const noexcept
         const double t = delaySeconds (s.delaySync, divisionBeats (s.delayDivision), impl->bpm.load (std::memory_order_relaxed), value (target::delayTime));
         tail += t * (back > 0.001 ? 1.0 + std::log (0.001) / std::log (back) : 1.0);        // 60 dB
     }
-    if (s.fxOn[(size_t) Fx::reverb]) tail += 1.3 * value (target::reverbDecay) + 0.001 * value (target::reverbPredelay) + 0.1;     // some rooms ring a quarter longer than the knob says
+    if (s.fxOn[(size_t) Fx::reverb]) tail += 1.15 * value (target::reverbDecay) + 0.001 * value (target::reverbPredelay) + Space::onset (s.reverbType);
     return std::min (tail, 120.0);
 }
 }

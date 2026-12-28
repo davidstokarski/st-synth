@@ -382,7 +382,7 @@ static test::Suite clicks ("effects: no clicks when anything changes", []
         Rig z;
         z.on (Fx::reverb);
         z[reverbMix] = 60.0f;
-        for (int k = 0; k < 16; ++k) { z.s.reverbType = k % 8; next (z, 0.2); }
+        for (int k = 0; k < 24; ++k) { z.s.reverbType = k % (int) ReverbType::count; next (z, 0.2); }
         measure ("another reverb type", z, 4000);
     }
     // every value from one end to the other at once
@@ -390,7 +390,7 @@ static test::Suite clicks ("effects: no clicks when anything changes", []
     for (int k = 0; k < numFxT; ++k)
     {
         const bool drive = k <= driveMix, chorus = k >= chorusRate && k <= chorusMix, phaser = k >= phaserRate && k <= phaserMix, delay = k >= delayTime && k <= delayMix,
-                   reverb = k >= reverbDecay && k <= reverbMix, eq = k >= eqLowGain && k <= eqHighFreq, comp = k >= compAmount && k <= compMix;
+                   reverb = k >= reverbDecay && k <= reverbDuck, eq = k >= eqLowGain && k <= eqHighFreq, comp = k >= compAmount && k <= compMix;
         Rig z;
         gentle (z);
         z.on (drive ? Fx::drive : chorus ? Fx::chorus : phaser ? Fx::phaser : delay ? Fx::delay : reverb ? Fx::reverb : eq ? Fx::eq : comp ? Fx::comp : Fx::width);
@@ -459,7 +459,7 @@ static test::Suite extremes ("effects: survives anything", []
         {
             shake (z, rng);
             if (rng.nextInt (4) == 0) z.on ((Fx) rng.nextInt (8), rng.nextInt (3) > 0);
-            if (rng.nextInt (6) == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.delaySync = rng.nextBool(); z.s.delayDivision = rng.nextInt (18); }
+            if (rng.nextInt (6) == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt ((int) ReverbType::count); z.s.delaySync = rng.nextBool(); z.s.delayDivision = rng.nextInt (18); }
             if (rng.nextInt (6) == 0) std::swap (z.s.patch.fxOrder[(size_t) rng.nextInt (8)], z.s.patch.fxOrder[(size_t) rng.nextInt (8)]);
             if (rng.nextInt (20) == 0) z.v[(size_t) (firstFx + rng.nextInt (numFxT))] = rng.nextBool() ? nan : 1.0e30f;
             z.t.bpm = rng.nextInt (10) == 0 ? 0.0 : 20.0 + 300.0 * rng.nextDouble();
@@ -742,24 +742,290 @@ static test::Suite phasers ("effects: the phaser sweeps, sings and stays in boun
     }
 });
 
-static test::Suite reverbs ("effects: every reverb rings as long as it says, after its pre-delay", []
+//==============================================================================
+namespace
+{
+juce::String kindName (int type) { return reverbTypeNames()[type]; }
+/** The reverb alone, all of it wet. */
+struct Wet : Rig
+{
+    Wet (int type, float decay, double rate = 48000.0) : Rig (rate)
+    {
+        on (Fx::reverb).s.reverbType = type;
+        (*this)[reverbDecay] = decay;
+        (*this)[reverbMix] = 100.0f;
+        (*this)[reverbPredelay] = 0.0f;
+    }
+};
+Sound click (double seconds, double fs) { Sound x ((size_t) (seconds * fs), 0.0f); x[0] = 1.0f; return x; }
+/** What is left of a sound around a frequency, some two thirds of an octave wide. */
+Sound around (const Sound& x, double hz, double fs)
+{
+    std::array<st::dsp::Svf, 3> f;
+    for (auto& e : f) { e.prepare (fs, 1); e.setParameters (st::dsp::SvfMode::bandPass, hz, 1.2); }
+    Sound y = x;
+    for (auto& s : y) for (auto& e : f) s = e.processSample (0, s);
+    return y;
+}
+float bandDb (const Sound& x, double hz, double fs, double from, double to) { return test::rmsDb (around (x, hz, fs), (size_t) (from * fs), (size_t) (to * fs)); }
+/** 1: the same on both sides, 0: nothing to do with each other. */
+double likeness (const Sound& l, const Sound& r, size_t from = 0)
+{
+    double lr = 0.0, ll = 0.0, rr = 0.0;
+    for (size_t i = from; i < l.size(); ++i) { lr += (double) l[i] * r[i]; ll += (double) l[i] * l[i]; rr += (double) r[i] * r[i]; }
+    return lr / std::sqrt (ll * rr + 1.0e-30);
+}
+/** Cents by which a tone strays, where it is loud enough to be heard: the root of the mean square over 10 ms windows. */
+float strays (const Sound& x, double hz, double fs, size_t from)
+{
+    const auto y = around (x, hz, fs);
+    const auto window = (size_t) (0.01 * fs);
+    std::vector<std::complex<double>> z;
+    for (size_t i = from; i + window <= y.size(); i += window)
+    {
+        std::complex<double> sum;
+        for (size_t k = 0; k < window; ++k) sum += (double) y[i + k] * std::polar (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (double) k / (double) window), -juce::MathConstants<double>::twoPi * hz * (double) (i + k) / fs);
+        z.push_back (sum);
+    }
+    double sum = 0.0, weight = 0.0;
+    for (size_t i = 1; i < z.size(); ++i)
+    {
+        const double off = std::arg (z[i] * std::conj (z[i - 1])) / juce::MathConstants<double>::twoPi / 0.01, cents = 1200.0 * std::log2 (1.0 + off / hz), w = std::abs (z[i]) * std::abs (z[i - 1]);
+        sum += w * cents * cents;
+        weight += w;
+    }
+    return (float) std::sqrt (sum / weight);
+}
+}
+
+static test::Suite reverbs ("effects: every reverb rings as long as it says, after its pre-delay, and gets darker as it rings", []
+{
+    for (double fs : { 48000.0, 96000.0 })
+        for (int type = 0; type < (int) ReverbType::count; ++type)
+        {
+            Wet z (type, 2.0f, fs);
+            z[reverbPredelay] = 100.0f;
+            Sound x = noise (0.02, fs, 0.5f);
+            x.resize ((size_t) (3.0 * fs), 0.0f);
+            z.play (x);
+            const auto name = kindName (type) + " at " + juce::String (fs);
+            test::check (test::peak (Sound (z.l.begin(), z.l.begin() + (long) (0.0995 * fs))) < 1.0e-5f, name + ": nothing before the pre-delay");
+            test::check (test::rmsDb (z.l, (size_t) (0.1 * fs), (size_t) (0.4 * fs)) > -60.0f, name + ": sounds after it");
+            auto falls = [&] (double hz) { return bandDb (z.l, hz, fs, 0.9, 1.2) - bandDb (z.l, hz, fs, 1.9, 2.2); };
+            const float middle = falls (1000.0), high = falls (6000.0);
+            std::cout << "  " << name << ": 1 kHz falls by " << text (middle) << " dB in a second, 6 kHz by " << text (high) << std::endl;
+            test::check (std::abs (middle - 30.0f) < (type == (int) ReverbType::halo ? 5.0f : 3.0f), name + ": 1 kHz falls by " + text (middle) + " dB in a second of 30");
+            test::check (type == (int) ReverbType::halo ? high > middle - 6.0f : high > middle + 8.0f, name + ": the highs go sooner, by " + text (high) + " dB");
+        }
+});
+
+static test::Suite reverbDecays ("effects: a reverb's decay holds from short to long, at every rate, and as loud", []
+{
+    for (int type = 0; type < (int) ReverbType::count; ++type)
+    {
+        float level48 = 0.0f;
+        for (double fs : { 48000.0, 44100.0, 88200.0, 192000.0 })
+        {
+            Wet z (type, 1.5f, fs);
+            z.play (chord ({ 110.0, 164.8, 220.0, 277.2 }, 1.5, fs, -15.0f));
+            const float level = loudness (z.l, z.r, fs, (size_t) (0.4 * fs));
+            if (fs < 48001.0 && fs > 47999.0) level48 = level;
+            test::check (std::abs (level - level48) < 2.0f, kindName (type) + " at " + juce::String (fs) + ": " + text (level - level48) + " dB from what it is at 48 kHz");
+        }
+        test::check (std::abs (level48 + 15.0f) < 5.0f, kindName (type) + ": a chord of -15 dB rings at " + text (level48) + " LUFS");
+        for (float decay : { 0.6f, 6.0f })
+        {
+            Wet z (type, decay);
+            z.play (click (0.3 + 0.75 * decay, 48000.0));
+            // (from after it has built up: the clouds take their time)
+            const double a = 0.2 + 0.2 * decay, b = a + 0.4 * decay, w = 0.08 * decay;
+            const float fell = bandDb (z.l, 1000.0, 48000.0, a, a + w) - bandDb (z.l, 1000.0, 48000.0, b, b + w);
+            if (type < (int) ReverbType::bloom || decay > 1.0f)
+                test::check (std::abs (fell - 24.0f) < 5.0f, kindName (type) + ", " + text (decay) + " s: falls by " + text (fell) + " dB in 0.4 of it, of 24");
+        }
+    }
+});
+
+static test::Suite reverbTops ("effects: a reverb has a soft top, a tight bottom and wide sides", []
 {
     const double fs = 48000.0;
-    for (int type = 0; type < st::dsp::Reverb::kNumTypes; ++type)
+    for (int type = 0; type < (int) ReverbType::count; ++type)
     {
-        Rig z;
-        z.on (Fx::reverb).s.reverbType = type;
-        z[reverbDecay] = 2.0f;
-        z[reverbMix] = 100.0f;
-        z[reverbPredelay] = 100.0f;
-        Sound x = noise (0.02, fs, 0.5f);
-        x.resize ((size_t) (3.0 * fs), 0.0f);
+        Wet z (type, 2.5f);
+        const auto x = noise (6.0, fs, 0.2f, 5);
         z.play (x);
-        const auto name = st::dsp::Reverb::getTypeNames()[type];
-        test::check (test::peak (Sound (z.l.begin(), z.l.begin() + (long) (0.0995 * fs))) < 1.0e-5f, name + ": nothing before the pre-delay");
-        test::check (test::rmsDb (z.l, (size_t) (0.1 * fs), (size_t) (0.4 * fs)) > -60.0f, name + ": sounds after it");
-        const float early = test::rmsDb (z.l, (size_t) (0.6 * fs), (size_t) (0.9 * fs)), late = test::rmsDb (z.l, (size_t) (1.6 * fs), (size_t) (1.9 * fs));
-        test::check (std::abs ((early - late) - 30.0f) < 9.0f, name + ": falls by " + text (early - late) + " dB in a second of 30");
+        const Response both (x, z.l, fs, 48000);
+        const auto name = kindName (type);
+        const float top = both.at (15000.0) - both.at (1500.0, 0.5), bottom = both.at (35.0, 0.2) - both.at (300.0, 0.5);
+        const double low = likeness (around (z.l, 70.0, fs), around (z.r, 70.0, fs), 48000), middle = likeness (around (z.l, 800.0, fs), around (z.r, 800.0, fs), 48000),
+                     high = likeness (around (z.l, 4000.0, fs), around (z.r, 4000.0, fs), 48000);
+        std::cout << "  " << name << ": 15 kHz " << text (top) << " dB, 35 Hz " << text (bottom) << " dB, sides alike " << text ((float) low, 2) << " / " << text ((float) middle, 2) << " / " << text ((float) high, 2) << std::endl;
+        test::check (top < -12.0f, name + ": 15 kHz is " + text (top) + " dB under the middle");
+        test::check (bottom < -9.0f, name + ": 35 Hz is " + text (bottom) + " dB under 300 Hz");
+        test::check (low > 0.7, name + ": the lows are in the middle: " + text ((float) low, 2));
+        test::check (std::abs (middle) < 0.45 && std::abs (high) < 0.35, name + ": the rest is wide: " + text ((float) middle, 2) + ", " + text ((float) high, 2));
+        Sound mono = z.l;
+        for (size_t i = 0; i < mono.size(); ++i) mono[i] = 0.5f * (z.l[i] + z.r[i]);
+        const float lost = loudness (z.l, z.r, fs, 48000) - 3.0103f - loudness (mono, Sound (mono.size(), 0.0f), fs, 48000);
+        test::check (lost < 4.0f, name + ": in mono it loses " + text (lost) + " dB");
+    }
+});
+
+static test::Suite reverbTails ("effects: a reverb is dense, keeps the pitch and never stands still", []
+{
+    const double fs = 48000.0;
+    for (int type = 0; type < (int) ReverbType::count; ++type)
+    {
+        const auto name = kindName (type);
+        {
+            // of samples that fall like noise a third is above their own root mean square; of single echoes hardly any
+            Wet z (type, 2.5f);
+            z.play (click (0.9, fs));
+            float least = 1.0f;
+            for (double at : { 0.25, 0.4, 0.6 })
+            {
+                const auto from = (size_t) (at * fs), n = (size_t) (0.03 * fs);
+                const float rms = juce::Decibels::decibelsToGain (test::rmsDb (z.l, from, from + n));
+                int above = 0;
+                for (size_t i = from; i < from + n; ++i) above += std::abs (z.l[i]) > rms ? 1 : 0;
+                least = std::min (least, (float) above / (float) n / 0.3173f);
+            }
+            test::check (least > 0.7f, name + ": as dense as noise is 1: " + text (least, 2));
+        }
+        Wet z (type, 4.0f);
+        z.play (sine (440.0, 7.0, fs, 0.2f));
+        const float off = strays (z.l, 440.0, fs, (size_t) (2.0 * fs));
+        std::cout << "  " << name << ": a held tone strays by " << text (off, 2) << " cents" << std::endl;
+        test::check (off < 6.0f, name + ": a held tone strays by " + text (off, 2) + " cents");
+        // the same second again is not the same
+        if (type != (int) ReverbType::spring && type != (int) ReverbType::room && type != (int) ReverbType::ambience)
+        {
+            const auto y = around (z.l, 440.0, fs);
+            const size_t second = (size_t) (440.0 * fs / 440.0);
+            Sound a (y.end() - (long) (3 * second), y.end() - (long) (2 * second)), b (y.end() - (long) second, y.end());
+            test::check (likeness (a, b) < 0.98, name + ": moves under a held tone");
+        }
+    }
+});
+
+static test::Suite reverbHalo ("effects: Halo climbs, Nebula comes slowly", []
+{
+    const double fs = 48000.0;
+    auto x = sine (330.0, 1.2, fs, 0.2f);
+    for (size_t i = 0; i < 960; ++i) { x[i] *= (float) i / 960.0f; x[x.size() - 1 - i] *= (float) i / 960.0f; }
+    x.resize ((size_t) (4.2 * fs), 0.0f);
+    auto above = [&] (int type, double hz, double from) { Wet z (type, 5.0f); z.play (x); return bandDb (z.l, hz, fs, from, from + 0.6) - bandDb (z.l, 330.0, fs, from, from + 0.6); };
+    const int halo = (int) ReverbType::halo;
+    const float early = above (halo, 660.0, 0.6), late = above (halo, 660.0, 3.4), second = above (halo, 1320.0, 3.4), twelfth = above (halo, 990.0, 0.6), glass = above (halo, 9000.0, 3.4), hall = above ((int) ReverbType::hall, 660.0, 3.4);
+    std::cout << "  the octave over the tone: " << text (early) << " dB, two seconds after it " << text (late) << " dB (a hall: " << text (hall) << "); two octaves " << text (second) << ", 9 kHz " << text (glass) << std::endl;
+    test::check (early > -20.0f && early < 0.0f, "the octave joins in softly: " + text (early) + " dB");
+    test::check (late > early + 5.0f && late > hall + 15.0f, "and takes over in the tail: " + text (late) + " dB");
+    test::check (second > -25.0f, "the next octave follows: " + text (second) + " dB");
+    test::check (twelfth < early - 2.0f && twelfth > hall - 60.0f, "a little of the fifth: " + text (twelfth) + " dB");
+    test::check (glass < std::max (late, second) - 28.0f, "but it is never glassy: 9 kHz at " + text (glass) + " dB");
+    // held for long it stays where it is
+    Wet held (halo, 20.0f);
+    held[reverbTone] = 100.0f;
+    held.play (chord ({ 220.0, 330.0 }, 12.0, fs, -12.0f));
+    test::check (test::rmsDb (held.l, held.size() - 48000) < -2.0f, "it does not run away: " + text (test::rmsDb (held.l, held.size() - 48000)) + " dB");
+
+    auto swells = [&] (int type) { Wet z (type, 6.0f); z.play (click (1.5, fs)); return test::rmsDb (z.l, (size_t) (0.4 * fs), (size_t) (0.7 * fs)) - test::rmsDb (z.l, 0, (size_t) (0.08 * fs)); };
+    const float cloud = swells ((int) ReverbType::nebula), walls = swells ((int) ReverbType::hall);
+    test::check (cloud > 9.0f && walls < 3.0f, "Nebula after half a second is " + text (cloud) + " dB above its beginning, a hall " + text (walls));
+});
+
+static test::Suite reverbDucks ("effects: a ducked reverb makes room for the notes and comes back in the gaps", []
+{
+    const double fs = 48000.0;
+    auto x = chord ({ 196.0, 293.7, 392.0 }, 1.0, fs, -15.0f);
+    x.resize ((size_t) (2.6 * fs), 0.0f);
+    for (float level : { 1.0f, 0.1f })                          // what is loud is a matter of what else there is
+    {
+        auto y = x;
+        for (auto& s : y) s *= level;
+        auto play = [&] (float duck) { Wet z ((int) ReverbType::hall, 3.0f); z[reverbDuck] = duck; z.play (y); return z.l; };
+        const auto open = play (0.0f), half = play (50.0f), full = play (100.0f);
+        auto down = [&] (const Sound& a, double from, double to) { return test::rmsDb (a, (size_t) (from * fs), (size_t) (to * fs)) - test::rmsDb (open, (size_t) (from * fs), (size_t) (to * fs)); };
+        test::check (std::abs (down (full, 0.1, 0.95) + 12.0f) < 0.7f, "100 % takes it back by " + text (-down (full, 0.1, 0.95)) + " dB");
+        test::check (std::abs (down (half, 0.1, 0.95) + 6.0f) < 0.5f, "50 % by " + text (-down (half, 0.1, 0.95)));
+        test::check (down (full, 0.03, 0.045) < -9.0f, "within some 30 ms: " + text (down (full, 0.03, 0.045)));
+        const float soon = down (full, 1.25, 1.35), later = down (full, 1.7, 1.8), back = down (full, 2.2, 2.4);
+        test::check (soon < -5.0f && later > -4.5f && later < -0.5f && back > -1.0f, "in the gap it swells: " + text (soon) + ", " + text (later) + ", " + text (back) + " dB");
+    }
+});
+
+static test::Suite reverbLoud ("effects: a reverb bends when it is hit hard, and only then", []
+{
+    const double fs = 48000.0;
+    for (int type : { (int) ReverbType::plate, (int) ReverbType::hall, (int) ReverbType::spring, (int) ReverbType::nebula })
+    {
+        auto gain = [&] (float level) { Wet z (type, 2.0f); z.play (sine (330.0, 3.0, fs, level)); return test::rmsDb (z.l, (size_t) fs) - dbOf (level); };
+        const float soft = gain (0.02f), usual = gain (0.2f), hard = gain (4.0f);
+        test::check (std::abs (usual - soft) < 0.4f, kindName (type) + ": as loud as any synth is, it is straight: " + text (usual - soft, 2) + " dB");
+        test::check (hard < soft - (type == (int) ReverbType::spring ? 1.5f : 4.0f), kindName (type) + ": far too loud it gives by " + text (soft - hard) + " dB");
+    }
+});
+
+static test::Suite reverbMoves ("effects: nothing clicks in any reverb, whatever is turned", []
+{
+    const double fs = 48000.0;
+    float worst = -200.0f;
+    for (int type = 0; type < (int) ReverbType::count; ++type)
+        for (auto k : { reverbDecay, reverbSize, reverbPredelay, reverbTone, reverbDuck })
+        {
+            Wet z (type, 2.0f);
+            auto next = [&] (double seconds)
+            {
+                auto s = sine (110.0, seconds, fs, 0.25f, std::fmod (110.0 * (double) z.size() / fs, 1.0));
+                if (z.size() == 0) for (size_t i = 0; i < 2400; ++i) s[i] *= 0.5f - 0.5f * (float) std::cos (juce::MathConstants<double>::pi * (double) i / 2400.0);
+                z.play (s);
+            };
+            next (0.6);
+            for (float to : { 1.0f, 0.0f, 0.6f }) { z[k] = TargetRanges::get().toPlain (target::fx (k), to); next (0.25); }
+            const float d = std::max (clickDb (z.l, fs, 8000), clickDb (z.r, fs, 8000));
+            worst = std::max (worst, d);
+            test::check (d < -78.0f, kindName (type) + ", " + target::id (target::fx (k)) + ": " + text (d) + " dB");
+        }
+    std::cout << "  the worst: " << text (worst) << " dB" << std::endl;
+});
+
+static test::Suite reverbEnds ("effects: a reverb's tail is as long as the host is told", []
+{
+    const double fs = 48000.0;
+    for (int type = 0; type < (int) ReverbType::count; ++type)
+        for (float decay : { 0.1f, 1.0f, 4.0f })
+        {
+            Wet z (type, decay);
+            z[reverbSize] = 100.0f;
+            z.s.base = z.v;
+            z.play (chord ({ 110.0, 220.0, 277.2 }, 1.0, fs, -12.0f));
+            const float loud = test::rmsDb (z.l, (size_t) (0.6 * fs));
+            const double tail = z.fx.getTailSeconds (z.s);
+            z.silence (tail + 0.1);
+            const float after = test::rmsDb (z.l, z.size() - (size_t) (0.1 * fs));
+            test::check (after < loud - 57.0f && tail < 1.2 * decay + 1.5, kindName (type) + ", " + text (decay) + " s: " + text (after - loud) + " dB after " + text ((float) tail, 2) + " s");
+        }
+});
+
+static test::Suite reverbCosts ("effects: what every reverb costs", []
+{
+    for (double fs : { 48000.0, 96000.0 })
+    {
+        juce::String line = "  " + juce::String (fs) + " Hz, % of a core:";
+        const auto x = noise (0.3, fs, 0.1f);
+        float most = 0.0f;
+        for (int type = 0; type < (int) ReverbType::count; ++type)
+        {
+            Wet z (type, 3.0f, fs);
+            z.play (x);
+            double best = 1.0e9;
+            for (int k = 0; k < 5; ++k) { const double t = test::threadMs(); z.play (x); best = std::min (best, test::threadMs() - t); }
+            const float percent = (float) (best / 3.0);
+            most = std::max (most, percent);
+            line << " " << kindName (type) << " " << text (percent, 2);
+        }
+        std::cout << line << std::endl;
+        test::check (most < (fs < 50000.0 ? 1.5f : 3.0f), "the dearest takes " + text (most, 2) + " %");
     }
 });
 
@@ -943,7 +1209,7 @@ static test::Suite allocates ("effects: allocates nothing", []
         {
             shake (z, rng);
             if (k % 3 == 0) z.on ((Fx) rng.nextInt (8), rng.nextInt (3) > 0);
-            if (k % 5 == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.delayDivision = rng.nextInt (18); }
+            if (k % 5 == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt ((int) ReverbType::count); z.s.delayDivision = rng.nextInt (18); }
             if (k % 7 == 0) std::swap (z.s.patch.fxOrder[(size_t) rng.nextInt (8)], z.s.patch.fxOrder[(size_t) rng.nextInt (8)]);
             for (auto* x : { &l, &r }) for (auto& e : *x) e = rng.nextFloat() - 0.5f;
             test::startCounting();
