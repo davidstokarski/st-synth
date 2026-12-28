@@ -215,8 +215,10 @@ struct Effects::Impl
             float inside;
             if (p.whole())
             {
+                inside = before;                                // what goes in may come out much later
                 p.unit->run (l, r, at, n);
-                before = inside = std::max (sd::peakOf (l, n), sd::peakOf (r, n));
+                before = std::max (sd::peakOf (l, n), sd::peakOf (r, n));
+                inside = std::max (inside, before);
             }
             else
             {

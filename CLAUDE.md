@@ -13,6 +13,7 @@ its lines in `connected.mjs`, the veils in `silk.js`. (`docs/design/*.png` are t
   `presets/Kit.h` holds the names they are written with, the order of the categories and the loudness they keep to.
 - `Source/dsp/Settings.*` everything the engine reads in a block; the only file in `dsp/` that knows the parameter tree. `dsp/Engine` and
   below know no AudioProcessor.
+- `Source/dsp/Fx*.cpp`    one file per kind of effect, `dsp/Space*` the rooms of the reverb, `dsp/Finish.*` the last stage every sound passes ("Warmth").
 - `Source/dsp/SourceTap.*` hands the window what each source really plays (one relaxed load a block while no window is open);
   `Source/ui/LiveSound.*` makes loudness, cycle, partials and grains of it, and `ui/*Picture.*` draw them: nothing there moves by itself.
 - `Source/ui/Silk.*`      the sheet that all parts of a view stand on, and the light that runs from the sources to where they are routed.

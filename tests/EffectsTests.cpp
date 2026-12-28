@@ -2046,6 +2046,28 @@ static test::Suite meters ("effects: a level behind each one", []
     test::check (later < -14.0f && later > -30.0f, "falls by " + text (-later) + " dB in 0.3 s");
 });
 
+static test::Suite awake ("effects: a short sound is not slept over, however wet the effect", []
+{
+    for (int f = 0; f < kNumFx; ++f)
+        for (float late : { 0.0f, 100.0f })
+        {
+            Rig z;
+            z.on ((Fx) f);
+            for (auto t : { driveMix, chorusMix, phaserMix, delayMix, reverbMix, compMix }) z[t] = 100.0f;
+            z.s.delaySync = false;
+            z[delayTime] = late > 0.0f ? 1900.0f : 40.0f;
+            z[delayFeedback] = 0.0f;
+            z[chorusDelay] = late > 0.0f ? 30.0f : 2.0f;
+            z[reverbPredelay] = 2.0f * late;
+            z.silence (8.0);                                        // long asleep
+            Sound x (3 * 48000, 0.0f);
+            for (size_t i = 0; i < 480; ++i) x[i] = 0.3f * (float) std::sin (0.06 * (double) i);
+            z.play (x);
+            const float level = test::peak (z.l);
+            test::check (level > 0.02f, "effect " + juce::String (f) + (late > 0.0f ? ", late" : "") + ": a tick of 10 ms comes out with a peak of " + juce::String (level, 3));
+        }
+});
+
 static test::Suite allocates ("effects: allocates nothing", []
 {
     for (double fs : { 48000.0, 192000.0 })
