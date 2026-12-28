@@ -55,9 +55,10 @@ struct Settings
     bool clipOn = false; int clipSlot = 0;
 
     std::array<bool, kNumFx> fxOn {};
-    DriveType driveType = DriveType::tube; int reverbType = 3; bool delaySync = true; int delayDivision = 10;
+    DriveType driveType = DriveType::tube; ChorusType chorusType = ChorusType::ensemble; DelayType delayType = DelayType::tape;
+    int reverbType = 3; bool delaySync = true; int delayDivision = 10;
 
-    struct Voice { int voices = 8; bool mono = false, legato = false; float glideMs = 0.0f, drift = 0.1f, spread = 0.0f, curve = 0.0f, velocityToLevel = 0.6f; int bendRange = 2; float tuning = 440.0f; int factor = 2; } voice;
+    struct Voice { int voices = 8; bool mono = false, legato = false; float glideMs = 0.0f, drift = 0.1f, spread = 0.0f, curve = 0.0f, velocityToLevel = 0.6f; int bendRange = 2; float tuning = 440.0f; int factor = 2; float warmth = 0.35f; } voice;
 
     PatchData patch;
 
@@ -94,8 +95,8 @@ private:
     Ref chOne, chKeys, chFollow, chSize, chSpread, chInvert, chDouble, stTime, stLean, stLoose, stSlope, stOrder, stRepeat, key, scale, scaleOn;
     Ref arpOn, arpMode, arpDiv, arpOct, arpGate, arpSwing, clipOn, clipSlot;
     std::array<Ref, kNumFx> fxOn;
-    Ref driveType, reverbType, delaySync, delayDiv;
-    Ref vVoices, vMode, vLegato, vGlide, vDrift, vSpread, vCurve, vVel, vBend, vTuning, vQuality;
+    Ref driveType, chorusType, delayType, reverbType, delaySync, delayDiv;
+    Ref vVoices, vMode, vLegato, vGlide, vDrift, vSpread, vCurve, vVel, vBend, vTuning, vQuality, vWarmth;
 };
 
 /** Where the song is. */

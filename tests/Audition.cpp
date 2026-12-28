@@ -127,7 +127,7 @@ float loudness (const std::vector<float>& left, const std::vector<float>& right)
     return (float) lufs (mean (juce::jmax (-70.0, lufs (mean (-70.0)) - 10.0)));
 }
 
-void audition (const juce::File& dir, const juce::String& filter)
+void audition (const juce::File& dir, const juce::String& filter, const juce::StringArray& changes)
 {
     dir.createDirectory();
     test::InitSynth names;
@@ -140,6 +140,7 @@ void audition (const juce::File& dir, const juce::String& filter)
         open (p);
         p.setNonRealtime (true);
         p.presets.loadPreset (i);
+        for (const auto& c : changes) set (p, c.upToFirstOccurrenceOf ("=", false, false), c.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
         pumpUntilReady (p);
         const auto take = playPhrase (p, preset.category);
         writeWav (dir.getChildFile (juce::File::createLegalFileName (preset.category + " - " + preset.name) + ".wav"), take.left, take.right, kFs);

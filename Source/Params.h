@@ -35,8 +35,12 @@ enum class StrumOrder { up, down, outside, random };
 enum class ArpMode { up, down, upDown, played, random, chord };
 enum class Fx { drive, chorus, phaser, delay, reverb, eq, comp, width };
 enum class DriveType { tube, tape, transformer, diode, soft, fold, crush };
+enum class ChorusType { ensemble, dimension, vintage, count };
+enum class DelayType { tape, bucket, clean, cloud, count };
+/** The first eight are those of st::dsp::Reverb, in its order. */
+enum class ReverbType { room, chamber, plate, hall, cathedral, spring, ambience, bloom, halo, nebula, count };
 
-juce::StringArray sourceTypeNames(), warpNames(), routeNames(), filterTypeNames(), lfoShapeNames(), fxNames();
+juce::StringArray sourceTypeNames(), warpNames(), routeNames(), filterTypeNames(), lfoShapeNames(), fxNames(), chorusTypeNames(), delayTypeNames(), reverbTypeNames();
 /** Tempo divisions shared by LFOs, delay, arpeggiator and blend path: "8 bars" .. "1/64", and their length in quarter notes. */
 juce::StringArray divisionNames();
 double divisionBeats (int index) noexcept;
@@ -58,8 +62,8 @@ namespace ids
     /** lfo1_ .. lfo8_: rate (Hz) div sync mode shape voice rise delay smooth phase stereo */
     inline juce::String lfo (int l, const juce::String& suffix) { return "lfo" + juce::String (l + 1) + "_" + suffix; }
     inline juce::String macro (int m) { return "macro" + juce::String (m + 1); }
-    /** fx_drive_ : on type amount tone mix | chorus: on rate depth delay mix | phaser: on rate depth centre feedback mix
-        delay: on sync div time feedback tone width mix | reverb: on type decay size predelay tone mix
+    /** fx_drive_ : on type amount tone mix | chorus: on type rate depth delay mix | phaser: on rate depth centre feedback mix
+        delay: on type sync div time feedback tone width mix duck | reverb: on type decay size predelay tone mix duck
         eq: on lowgain lowfreq midgain midfreq midq highgain highfreq | comp: on amount attack release mix | width: on width mono */
     juce::String fx (Fx, const juce::String& suffix);
     /** bl_: on mode ax ay bx by cx cy dx dy (peaks, 0..1), path div offset smooth focus wander follow */
@@ -71,7 +75,7 @@ namespace ids
     /** arp_: on mode div oct gate swing | clip_: on slot */
     inline juce::String arp (const juce::String& suffix) { return "arp_" + suffix; }
     inline const juce::String clipOn = "clip_on", clipSlot = "clip_slot";
-    /** v_: voices mode legato glide drift spread curve vel bend tuning quality */
+    /** v_: voices mode legato glide drift spread curve vel bend tuning quality warmth */
     inline juce::String voice (const juce::String& suffix) { return "v_" + suffix; }
     inline const juce::String outGain = "out_gain";
 }
@@ -99,8 +103,8 @@ namespace target
     enum FxT     { driveAmount, driveTone, driveMix,
                    chorusRate, chorusDepth, chorusDelay, chorusMix,
                    phaserRate, phaserDepth, phaserCentre, phaserFeedback, phaserMix,
-                   delayTime, delayFeedback, delayTone, delayWidth, delayMix,
-                   reverbDecay, reverbSize, reverbPredelay, reverbTone, reverbMix,
+                   delayTime, delayFeedback, delayTone, delayWidth, delayMix, delayDuck,
+                   reverbDecay, reverbSize, reverbPredelay, reverbTone, reverbMix, reverbDuck,
                    eqLowGain, eqLowFreq, eqMidGain, eqMidFreq, eqMidQ, eqHighGain, eqHighFreq,
                    compAmount, compAttack, compRelease, compMix,
                    widthWidth, widthMono, numFxT };

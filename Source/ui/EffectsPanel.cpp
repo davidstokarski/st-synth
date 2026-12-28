@@ -16,8 +16,8 @@ namespace
 constexpr int numValues = 7;                    // at most, of one effect
 struct Span { target::FxT first; int count; int main; };        // main: what the bar of the tile sets, -1 = see EqStrength
 constexpr std::array<Span, (size_t) kNumFx> spans { {
-    { target::driveAmount, 3, 2 }, { target::chorusRate, 4, 3 }, { target::phaserRate, 5, 4 }, { target::delayTime, 5, 4 },
-    { target::reverbDecay, 5, 4 }, { target::eqLowGain, 7, -1 }, { target::compAmount, 4, 3 }, { target::widthWidth, 2, 0 } } };
+    { target::driveAmount, 3, 2 }, { target::chorusRate, 4, 3 }, { target::phaserRate, 5, 4 }, { target::delayTime, 6, 4 },
+    { target::reverbDecay, 6, 4 }, { target::eqLowGain, 7, -1 }, { target::compAmount, 4, 3 }, { target::widthWidth, 2, 0 } } };
 const Span& spanOf (Fx f) { return spans[(size_t) f]; }
 /** Target of the k-th value of an effect. */
 int targetOf (Fx f, int k) { return target::fx ((target::FxT) (spanOf (f).first + k)); }

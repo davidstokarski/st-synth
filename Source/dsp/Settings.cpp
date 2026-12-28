@@ -102,9 +102,9 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& s)
     bind (arpOn, ids::arp ("on")); bind (arpMode, ids::arp ("mode")); bind (arpDiv, ids::arp ("div")); bind (arpOct, ids::arp ("oct")); bind (arpGate, ids::arp ("gate")); bind (arpSwing, ids::arp ("swing"));
     bind (clipOn, ids::clipOn); bind (clipSlot, ids::clipSlot);
     for (int i = 0; i < kNumFx; ++i) bind (fxOn[(size_t) i], ids::fx ((Fx) i, "on"));
-    bind (driveType, ids::fx (Fx::drive, "type")); bind (reverbType, ids::fx (Fx::reverb, "type")); bind (delaySync, ids::fx (Fx::delay, "sync")); bind (delayDiv, ids::fx (Fx::delay, "div"));
+    bind (driveType, ids::fx (Fx::drive, "type")); bind (chorusType, ids::fx (Fx::chorus, "type")); bind (delayType, ids::fx (Fx::delay, "type")); bind (reverbType, ids::fx (Fx::reverb, "type")); bind (delaySync, ids::fx (Fx::delay, "sync")); bind (delayDiv, ids::fx (Fx::delay, "div"));
     bind (vVoices, ids::voice ("voices")); bind (vMode, ids::voice ("mode")); bind (vLegato, ids::voice ("legato")); bind (vGlide, ids::voice ("glide")); bind (vDrift, ids::voice ("drift")); bind (vSpread, ids::voice ("spread"));
-    bind (vCurve, ids::voice ("curve")); bind (vVel, ids::voice ("vel")); bind (vBend, ids::voice ("bend")); bind (vTuning, ids::voice ("tuning")); bind (vQuality, ids::voice ("quality"));
+    bind (vCurve, ids::voice ("curve")); bind (vVel, ids::voice ("vel")); bind (vBend, ids::voice ("bend")); bind (vTuning, ids::voice ("tuning")); bind (vQuality, ids::voice ("quality")); bind (vWarmth, ids::voice ("warmth"));
 }
 
 void SettingsReader::read (Settings& s) const noexcept
@@ -141,8 +141,8 @@ void SettingsReader::read (Settings& s) const noexcept
     s.arp = { arpOn.getBool(), (ArpMode) arpMode.getInt(), arpDiv.getInt(), arpOct.getInt(), unit (arpGate), unit (arpSwing) };
     s.clipOn = clipOn.getBool(); s.clipSlot = clipSlot.getInt();
     for (size_t i = 0; i < (size_t) kNumFx; ++i) s.fxOn[i] = fxOn[i].getBool();
-    s.driveType = (DriveType) driveType.getInt(); s.reverbType = reverbType.getInt(); s.delaySync = delaySync.getBool(); s.delayDivision = delayDiv.getInt();
-    s.voice = { vVoices.getInt(), vMode.getInt() == 1, vLegato.getBool(), vGlide.get(), unit (vDrift), unit (vSpread), unit (vCurve), unit (vVel), vBend.getInt(), vTuning.get(), 1 << juce::jlimit (0, 2, vQuality.getInt()) };
+    s.driveType = (DriveType) driveType.getInt(); s.chorusType = (ChorusType) chorusType.getInt(); s.delayType = (DelayType) delayType.getInt(); s.reverbType = reverbType.getInt(); s.delaySync = delaySync.getBool(); s.delayDivision = delayDiv.getInt();
+    s.voice = { vVoices.getInt(), vMode.getInt() == 1, vLegato.getBool(), vGlide.get(), unit (vDrift), unit (vSpread), unit (vCurve), unit (vVel), vBend.getInt(), vTuning.get(), 1 << juce::jlimit (0, 2, vQuality.getInt()), unit (vWarmth) };
 }
 
 } // namespace stsynth

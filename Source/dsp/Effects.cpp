@@ -237,7 +237,9 @@ struct Effects::Impl
     {
         glide.take (v, scene);
         scene.driveType = (DriveType) juce::jlimit (0, 6, (int) s.driveType);
-        scene.reverbType = s.reverbType;
+        scene.chorusType = (ChorusType) juce::jlimit (0, (int) ChorusType::count - 1, (int) s.chorusType);
+        scene.delayType = (DelayType) juce::jlimit (0, (int) DelayType::count - 1, (int) s.delayType);
+        scene.reverbType = juce::jlimit (0, (int) ReverbType::count - 1, s.reverbType);
         scene.delaySync = s.delaySync;
         scene.delayBeats = divisionBeats (s.delayDivision);
         scene.bpm = t.bpm;

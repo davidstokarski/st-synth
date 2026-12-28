@@ -210,7 +210,7 @@ static int run (int argc, char** argv)
         return st::runTestApp (argc, argv);
     }
     juce::ScopedJuceInitialiser_GUI gui;
-    if (args.contains ("--render")) { audition (juce::File::getCurrentWorkingDirectory().getChildFile (value ("--render")), value ("--preset")); return 0; }
+    if (args.contains ("--render")) { audition (juce::File::getCurrentWorkingDirectory().getChildFile (value ("--render")), value ("--preset"), juce::StringArray::fromTokens (value ("--set"), ",", "")); return 0; }
     if (args.contains ("--film")) return film (juce::File::getCurrentWorkingDirectory().getChildFile (value ("--film")), args);
     if (args.contains ("--load")) { test::InitSynth p; return st::runLoadTool (p, args); }
     const auto only = juce::StringArray::fromTokens (value ("--only"), ",", "");

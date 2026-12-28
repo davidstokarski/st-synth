@@ -7,7 +7,8 @@
 // StSynthPluginTests                    runs every suite
 //   --list | --only <text>[,<text>...]
 //   --snapshot <dir> [--shot <text>]    renders the window's states to PNG (2x)
-//   --render <dir> [--preset <text>]    plays presets (name or category contains the text) to WAV and measures them
+//   --render <dir> [--preset <text>] [--set "id=value,..."]    plays presets (name or category contains the text), with these parameters changed
+//                                       (plain units), to WAV and measures them
 //   --film <dir> [--phrase <text>]      plays phrases with the window open: frames, a film with sound, contact sheets (options: Film.cpp)
 //   --load                              processor time while it plays (options: st_load.h)
 namespace test
@@ -54,7 +55,7 @@ struct Take { std::vector<float> left, right; double cpuPercent = 0.0; int notes
 Take playPhrase (StSynthProcessor&, const juce::String& category);
 /** Integrated loudness (ITU-R BS.1770, gated) of 48 kHz sound. */
 float loudness (const std::vector<float>& left, const std::vector<float>& right);
-void audition (const juce::File& dir, const juce::String& filter);
+void audition (const juce::File& dir, const juce::String& filter, const juce::StringArray& changes);
 
 /** What a Shot was given; null: none has the text in its name. */
 struct ShotSetup { std::function<void (StSynthProcessor&)> setup; std::function<void (StSynthEditor&)> afterOpen; };

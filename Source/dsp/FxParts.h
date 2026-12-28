@@ -21,6 +21,8 @@ struct Scene
     using All = std::array<float, (size_t) target::numFxT>;     // by target::FxT, plain units
     All now {}, goal {};                                        // where the gliding value is at the end of this cell; where it is going
     DriveType driveType = DriveType::tube;
+    ChorusType chorusType = ChorusType::ensemble;
+    DelayType delayType = DelayType::tape;
     int reverbType = 0;
     bool delaySync = true;
     double delayBeats = 0.75, bpm = 120.0;

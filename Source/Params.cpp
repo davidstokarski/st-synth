@@ -18,6 +18,9 @@ juce::StringArray filterTypeNames()
              "Notch", "Peak", "Comb Plus", "Comb Minus", "Vowel", "Phase" };
 }
 juce::StringArray lfoShapeNames() { return { "Drawn", "Sine", "Triangle", "Saw", "Ramp", "Square", "Steps", "Drift" }; }
+juce::StringArray chorusTypeNames() { return { "Ensemble", "Dimension", "Vintage" }; }
+juce::StringArray delayTypeNames()  { return { "Tape", "Bucket", "Clean", "Cloud" }; }
+juce::StringArray reverbTypeNames() { auto n = st::dsp::Reverb::getTypeNames(); n.addArray ({ "Halo", "Nebula" }); return n; }
 juce::StringArray fxNames() { return { "Drive", "Chorus", "Phaser", "Delay", "Reverb", "EQ", "Comp", "Width" }; }
 
 bool warpSuits (Warp w, SourceType t) noexcept
@@ -84,8 +87,8 @@ namespace target
                 { Fx::drive, "amount" }, { Fx::drive, "tone" }, { Fx::drive, "mix" },
                 { Fx::chorus, "rate" }, { Fx::chorus, "depth" }, { Fx::chorus, "delay" }, { Fx::chorus, "mix" },
                 { Fx::phaser, "rate" }, { Fx::phaser, "depth" }, { Fx::phaser, "centre" }, { Fx::phaser, "feedback" }, { Fx::phaser, "mix" },
-                { Fx::delay, "time" }, { Fx::delay, "feedback" }, { Fx::delay, "tone" }, { Fx::delay, "width" }, { Fx::delay, "mix" },
-                { Fx::reverb, "decay" }, { Fx::reverb, "size" }, { Fx::reverb, "predelay" }, { Fx::reverb, "tone" }, { Fx::reverb, "mix" },
+                { Fx::delay, "time" }, { Fx::delay, "feedback" }, { Fx::delay, "tone" }, { Fx::delay, "width" }, { Fx::delay, "mix" }, { Fx::delay, "duck" },
+                { Fx::reverb, "decay" }, { Fx::reverb, "size" }, { Fx::reverb, "predelay" }, { Fx::reverb, "tone" }, { Fx::reverb, "mix" }, { Fx::reverb, "duck" },
                 { Fx::eq, "lowgain" }, { Fx::eq, "lowfreq" }, { Fx::eq, "midgain" }, { Fx::eq, "midfreq" }, { Fx::eq, "midq" }, { Fx::eq, "highgain" }, { Fx::eq, "highfreq" },
                 { Fx::comp, "amount" }, { Fx::comp, "attack" }, { Fx::comp, "release" }, { Fx::comp, "mix" },
                 { Fx::width, "width" }, { Fx::width, "mono" } };
@@ -339,6 +342,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         g->addChild (pct (fx (Fx::drive, "mix"), "Drive Mix", 100.0f));
 
         g->addChild (makeBool (fx (Fx::chorus, "on"), "Chorus On", false));
+        g->addChild (makeChoice (fx (Fx::chorus, "type"), "Chorus Type", chorusTypeNames(), 0));
         g->addChild (makeFloat (fx (Fx::chorus, "rate"), "Chorus Rate", logarithmic (0.02f, 10.0f), 0.5f, plain (2, " Hz")));
         g->addChild (pct (fx (Fx::chorus, "depth"), "Chorus Depth", 40.0f));
         g->addChild (makeFloat (fx (Fx::chorus, "delay"), "Chorus Delay", linear (1.0f, 30.0f), 8.0f, msAttributes()));
@@ -352,6 +356,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         g->addChild (pct (fx (Fx::phaser, "mix"), "Phaser Mix", 50.0f));
 
         g->addChild (makeBool (fx (Fx::delay, "on"), "Delay On", false));
+        g->addChild (makeChoice (fx (Fx::delay, "type"), "Delay Type", delayTypeNames(), 0));
         g->addChild (makeBool (fx (Fx::delay, "sync"), "Delay Sync", true));
         g->addChild (makeChoice (fx (Fx::delay, "div"), "Delay Division", divisionNames(), divisionIndex ("1/8 D")));
         g->addChild (makeFloat (fx (Fx::delay, "time"), "Delay Time", skewed (1.0f, 2000.0f, 300.0f), 300.0f, msAttributes()));
@@ -359,14 +364,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         g->addChild (bi (fx (Fx::delay, "tone"), "Delay Tone", -20.0f));
         g->addChild (pct (fx (Fx::delay, "width"), "Delay Width", 60.0f));
         g->addChild (pct (fx (Fx::delay, "mix"), "Delay Mix", 25.0f));
+        g->addChild (pct (fx (Fx::delay, "duck"), "Delay Duck", 0.0f));
 
         g->addChild (makeBool (fx (Fx::reverb, "on"), "Reverb On", false));
-        g->addChild (makeChoice (fx (Fx::reverb, "type"), "Reverb Type", st::dsp::Reverb::getTypeNames(), 3));
+        g->addChild (makeChoice (fx (Fx::reverb, "type"), "Reverb Type", reverbTypeNames(), 3));
         g->addChild (makeFloat (fx (Fx::reverb, "decay"), "Reverb Decay", skewed (0.1f, 20.0f, 2.5f), 2.5f, plain (2, " s")));
         g->addChild (pct (fx (Fx::reverb, "size"), "Reverb Size", 60.0f));
         g->addChild (makeFloat (fx (Fx::reverb, "predelay"), "Reverb Pre-delay", linear (0.0f, 250.0f), 15.0f, msAttributes()));
         g->addChild (bi (fx (Fx::reverb, "tone"), "Reverb Tone", 0.0f));
         g->addChild (pct (fx (Fx::reverb, "mix"), "Reverb Mix", 30.0f));
+        g->addChild (pct (fx (Fx::reverb, "duck"), "Reverb Duck", 0.0f));
 
         g->addChild (makeBool (fx (Fx::eq, "on"), "EQ On", false));
         g->addChild (makeFloat (fx (Fx::eq, "lowgain"), "EQ Low Gain", linear (-18.0f, 18.0f), 0.0f, dbAttributes()));
@@ -402,6 +409,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         g->addChild (whole (id ("bend"), "Bend Range", 0, 24, 2, " st"));
         g->addChild (makeFloat (id ("tuning"), "Tuning", linear (400.0f, 480.0f, 0.1f), 440.0f, plain (1, " Hz")));
         g->addChild (makeChoice (id ("quality"), "Oversampling", { "1x", "2x", "4x" }, 1));
+        g->addChild (pct (id ("warmth"), "Warmth", 35.0f));
         g->addChild (makeFloat (ids::outGain, "Output", linear (-48.0f, 12.0f), 0.0f, dbAttributes()));
         layout.add (std::move (g));
     }
