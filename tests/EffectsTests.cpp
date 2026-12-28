@@ -9,6 +9,8 @@ namespace
 {
 using Sound = std::vector<float>;
 const char* const driveNames[] = { "tube", "tape", "transformer", "diode", "soft", "fold", "crush" };
+const char* const delayNames[] = { "tape", "bucket", "clean", "cloud" };
+constexpr DelayType allDelays[] = { DelayType::tape, DelayType::bucket, DelayType::clean, DelayType::cloud };
 
 struct Rig
 {
@@ -380,6 +382,32 @@ static test::Suite clicks ("effects: no clicks when anything changes", []
     }
     {
         Rig z;
+        z.on (Fx::delay);
+        z[delayMix] = 50.0f;
+        z[delayFeedback] = 70.0f;
+        next (z, 0.6);
+        // from each to each, also in a hurry
+        for (int k : { 1, 2, 3, 0, 2, 0, 3, 1, 3, 2, 1, 0 }) { z.s.delayType = (DelayType) k; next (z, 0.5); }
+        for (int k = 0; k < 16; ++k) { z.s.delayType = (DelayType) (k % 4); next (z, k % 3 == 0 ? 0.004 : 0.03); }
+        next (z, 0.6);
+        measure ("another delay type", z, 4000);
+    }
+    for (auto type : allDelays)
+    {
+        Rig z;
+        z.on (Fx::delay).s.delayType = type;
+        z.s.delaySync = false;
+        z[delayMix] = 50.0f;
+        z[delayDuck] = 60.0f;
+        next (z, 0.4);
+        for (float ms : { 20.0f, 700.0f, 3.0f, 90.0f, 1.0f, 2000.0f, 60.0f }) { z[delayTime] = ms; next (z, 0.3); }
+        for (float width : { 0.0f, 100.0f, 20.0f }) { z[delayWidth] = width; next (z, 0.2); }
+        z[delayDuck] = 0.0f;
+        for (float tone : { 100.0f, -100.0f, 0.0f }) { z[delayTone] = tone; next (z, 0.2); }
+        measure (juce::String (delayNames[(int) type]) + " delay, everything turned", z, 4000);
+    }
+    {
+        Rig z;
         z.on (Fx::reverb);
         z[reverbMix] = 60.0f;
         for (int k = 0; k < 16; ++k) { z.s.reverbType = k % 8; next (z, 0.2); }
@@ -429,6 +457,7 @@ static test::Suite blocks ("effects: the block size makes no difference", []
             if (part == 2) z.on (Fx::phaser, false);
             if (part == 3) std::swap (z.s.patch.fxOrder[1], z.s.patch.fxOrder[4]);
             if (part == 4) z.s.driveType = DriveType::tape;
+            if (part >= 3) z.s.delayType = allDelays[(size_t) (part % 4)];
             if (part == 5) { z.on (Fx::phaser); z.s.reverbType = 2; }
             if (part > 0) shake (z, rng);
             z[delayFeedback] = std::min (z[delayFeedback], 80.0f);
@@ -459,7 +488,7 @@ static test::Suite extremes ("effects: survives anything", []
         {
             shake (z, rng);
             if (rng.nextInt (4) == 0) z.on ((Fx) rng.nextInt (8), rng.nextInt (3) > 0);
-            if (rng.nextInt (6) == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.delaySync = rng.nextBool(); z.s.delayDivision = rng.nextInt (18); }
+            if (rng.nextInt (6) == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.delayType = (DelayType) rng.nextInt (4); z.s.reverbType = rng.nextInt (8); z.s.delaySync = rng.nextBool(); z.s.delayDivision = rng.nextInt (18); }
             if (rng.nextInt (6) == 0) std::swap (z.s.patch.fxOrder[(size_t) rng.nextInt (8)], z.s.patch.fxOrder[(size_t) rng.nextInt (8)]);
             if (rng.nextInt (20) == 0) z.v[(size_t) (firstFx + rng.nextInt (numFxT))] = rng.nextBool() ? nan : 1.0e30f;
             z.t.bpm = rng.nextInt (10) == 0 ? 0.0 : 20.0 + 300.0 * rng.nextDouble();
@@ -500,14 +529,17 @@ static test::Suite extremes ("effects: survives anything", []
         test::check (test::allFinite (z.l) && test::peak (Sound (z.l.begin() + (long) from, z.l.end())) > 0.2f, "sounds at once with new settings");
     }
     // the loop turned all the way up stays where it is
-    Rig z;
-    z.on (Fx::delay);
-    z.s.delaySync = false;
-    z[delayTime] = 20.0f;
-    z[delayFeedback] = 100.0f;
-    z[delayMix] = 100.0f;
-    for (float tone : { 0.0f, -100.0f, 100.0f }) { z[delayTone] = tone; z.play (noise (3.0, 48000.0, 1.0f)); }
-    test::check (test::peak (z.l) < 8.0f, "feedback of 100 %: " + text (test::peak (z.l), 2) + " at most");
+    for (auto type : allDelays)
+    {
+        Rig z;
+        z.on (Fx::delay).s.delayType = type;
+        z.s.delaySync = false;
+        z[delayTime] = 20.0f;
+        z[delayFeedback] = 100.0f;
+        z[delayMix] = 100.0f;
+        for (float tone : { 0.0f, -100.0f, 100.0f }) { z[delayTone] = tone; z.play (noise (3.0, 48000.0, 1.0f)); }
+        test::check (test::peak (z.l) < 8.0f, juce::String (delayNames[(int) type]) + ", feedback of 100 %: " + text (test::peak (z.l), 2) + " at most");
+    }
 });
 
 static test::Suite silent ("effects: falls silent, and costs nothing then", []
@@ -553,6 +585,7 @@ static test::Suite silent ("effects: falls silent, and costs nothing then", []
 //==============================================================================
 static test::Suite delays ("effects: the delay keeps time to the sample", []
 {
+    // (the clean one, that is; how the others keep it is asked further down)
     auto echoes = [] (Rig& z, double seconds) { Sound x ((size_t) (seconds * z.fs), 0.0f); x[100] = 0.5f; z.play (x); };
     for (double fs : { 44100.0, 48000.0, 96000.0, 192000.0 })
     {
@@ -564,7 +597,7 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
         {
             if (c.expected > 5.0 && (fs > 100000.0 || fs < 48000.0)) continue;          // (a minute of sound each)
             Rig z (fs);
-            z.on (Fx::delay);
+            z.on (Fx::delay).s.delayType = DelayType::clean;
             z.s.delaySync = c.sync;
             z.s.delayDivision = divisionIndex (c.division);
             z.t.bpm = c.bpm;
@@ -586,10 +619,10 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
                 test::check (std::abs ((double) second - 100.0 - 2.0 * wanted) < 1.5 && ratio > 0.4 && ratio < 0.52, juce::String (fs) + ": the second echo in time, at " + juce::String (ratio, 2));
         }
     }
-    // from one side to the other
+    // from one side to the other, but the bass of it in the middle
     {
         Rig z;
-        z.on (Fx::delay);
+        z.on (Fx::delay).s.delayType = DelayType::clean;
         z.s.delaySync = false;
         z[delayTime] = 100.0f;
         z[delayWidth] = 100.0f;
@@ -599,16 +632,17 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
         echoes (z, 0.5);
         for (int k = 1; k <= 4; ++k)
         {
-            const auto i = (size_t) (100 + 4800 * k);
-            const float left = std::abs (z.l[i]), right = std::abs (z.r[i]);
-            test::check (k % 2 == 1 ? left > 0.05f && right < 0.001f : right > 0.05f && left < 0.001f, "echo " + juce::String (k) + " on its side: " + text (left, 3) + " / " + text (right, 3));
+            auto part = [&] (const Sound& x, double low, double high) { return test::bandDb (Sound (x.begin() + 4800 * k - 2300, x.begin() + 4800 * k + 2500), low, high, 48000.0); };
+            const float side = (k % 2 == 1 ? 1.0f : -1.0f) * (part (z.l, 500.0, 16000.0) - part (z.r, 500.0, 16000.0)), low = part (z.l, 20.0, 60.0) - part (z.r, 20.0, 60.0);
+            test::check (side > 12.0f, "echo " + juce::String (k) + " on its side, by " + text (side) + " dB");
+            test::check (std::abs (low) < 4.0f, "echo " + juce::String (k) + ": its lows in the middle, within " + text (low) + " dB");
         }
     }
     // each round goes through the tone filter
     for (float tone : { -60.0f, 60.0f })
     {
         Rig z;
-        z.on (Fx::delay);
+        z.on (Fx::delay).s.delayType = DelayType::clean;
         z.s.delaySync = false;
         z[delayTime] = 200.0f;
         z[delayWidth] = 0.0f;
@@ -623,9 +657,11 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
         test::check (tone < 0.0f ? third < first - 6.0f : third > first + 6.0f, "tone " + text (tone, 0) + ": the third echo differs by " + text (third - first) + " dB");
     }
     // another time: the pitch bends as on tape, and lands
+    for (auto type : allDelays)
     {
+        const juce::String name = juce::String (delayNames[(int) type]) + ": ";
         Rig z;
-        z.on (Fx::delay);
+        z.on (Fx::delay).s.delayType = type;
         z.s.delaySync = false;
         z[delayTime] = 200.0f;
         z[delayMix] = 100.0f;
@@ -634,21 +670,25 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
         const size_t from = z.size();
         z[delayTime] = 500.0f;
         z.play (sine (440.0, 1.5, 48000.0, 0.25f, std::fmod (440.0 * (double) from / 48000.0, 1.0)));
-        test::check (test::largestStep (z.l, from) < 0.04f, "no jump: " + text (test::largestStep (z.l, from), 4));
+        test::check (test::largestStep (z.l, from) < 0.04f, name + "no jump: " + text (test::largestStep (z.l, from), 4));
         auto pitch = [&] (size_t at) { int crossings = 0; for (size_t i = at; i < at + 9600; ++i) crossings += z.l[i - 1] < 0.0f && z.l[i] >= 0.0f; return crossings * 5.0; };
-        test::check (pitch (from + 4800) < 300.0 && std::abs (pitch (z.size() - 12000) - 440.0) < 6.0, "bends down to " + text ((float) pitch (from + 4800), 0) + " Hz and back to " + text ((float) pitch (z.size() - 12000), 0));
+        test::check (pitch (from + 4800) < 300.0 && std::abs (pitch (z.size() - 12000) - 440.0) < 6.0, name + "bends down to " + text ((float) pitch (from + 4800), 0) + " Hz and back to " + text ((float) pitch (z.size() - 12000), 0));
         z[delayTime] = 200.0f;
         Sound x (48000, 0.0f);
         z.play (x);
         x[100] = 0.5f;
         const size_t start = z.size();
         z.play (x);
-        test::check (loudestAt (z.l, start, z.size()) == start + 100 + 9600, "exact again afterwards");
+        const double off = (double) loudestAt (z.l, start, z.size()) - (double) (start + 100 + 9600);
+        test::check (std::abs (off) < (type == DelayType::clean ? 0.5 : 48.0), name + "in time again afterwards: " + text ((float) off, 0) + " samples off");
     }
     // from a short time to one of many seconds and back: the head is lifted, nobody hears the tape run for half a minute, nothing clicks
+    for (auto type : allDelays)
     {
+        const juce::String name = juce::String (delayNames[(int) type]) + ": ";
+        const float close = type == DelayType::clean ? 0.3f : 1.5f;
         Rig z;
-        z.on (Fx::delay);
+        z.on (Fx::delay).s.delayType = type;
         z.s.delayDivision = divisionIndex ("1/4");
         z[delayMix] = 100.0f;
         z[delayFeedback] = 0.0f;
@@ -658,15 +698,324 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
         size_t from = z.size();
         z.s.delayDivision = divisionIndex ("2 bars");
         tone (3.8);
-        test::check (test::rmsDb (z.l, from + 4800, from + 96000) < -100.0f, "nothing was played four seconds ago: " + text (test::rmsDb (z.l, from + 4800, from + 96000)));
-        test::check (std::abs (test::rmsDb (z.l, z.size() - 4800) + 15.05f) < 0.3f, "then it is there: " + text (test::rmsDb (z.l, z.size() - 4800)));
+        test::check (test::rmsDb (z.l, from + 4800, from + 96000) < (type == DelayType::clean ? -100.0f : -80.0f), name + "nothing was played four seconds ago: " + text (test::rmsDb (z.l, from + 4800, from + 96000)));
+        test::check (std::abs (test::rmsDb (z.l, z.size() - 4800) + 15.05f) < close, name + "then it is there: " + text (test::rmsDb (z.l, z.size() - 4800)));
         z.s.delayDivision = divisionIndex ("1/4");
         tone (0.5);
-        test::check (std::abs (test::rmsDb (z.l, z.size() - 4800) + 15.05f) < 0.3f, "and at once with the short time: " + text (test::rmsDb (z.l, z.size() - 4800)));
+        test::check (std::abs (test::rmsDb (z.l, z.size() - 4800) + 15.05f) < close, name + "and at once with the short time: " + text (test::rmsDb (z.l, z.size() - 4800)));
         const float click = clickDb (Sound (z.l.begin() + (long) from, z.l.end()), 48000.0, 480);
-        test::check (click < -70.0f, "the head comes down softly: " + text (click) + " dB");
+        test::check (click < -70.0f, name + "the head comes down softly: " + text (click) + " dB");
     }
     test::check (std::abs (Rig().fx.getTailSeconds (Rig::defaults())) < 1.0e-9, "nothing on, no tail");
+});
+
+namespace
+{
+/** Nothing but the delay's echoes. */
+void onlyEchoes (Rig& z, DelayType type, float ms, float feedback, float width = 0.0f, float tone = 0.0f)
+{
+    z.on (Fx::delay).s.delayType = type;
+    z.s.delaySync = false;
+    z[delayTime] = ms;
+    z[delayFeedback] = feedback;
+    z[delayWidth] = width;
+    z[delayTone] = tone;
+    z[delayMix] = 100.0f;
+}
+/** A chord of a quarter of a second and nothing after it. */
+Sound shortChord (double seconds, double fs, std::initializer_list<double> notes = { 110.0, 164.8, 220.0, 277.2 })
+{
+    auto x = chord (notes, 0.25, fs, -15.0f);
+    for (size_t i = 0; i < 480; ++i) { x[i] *= (float) i / 480.0f; x[x.size() - 1 - i] *= (float) i / 480.0f; }
+    x.resize ((size_t) (seconds * fs), 0.0f);
+    return x;
+}
+Sound piece (const Sound& x, double from, double to, double fs) { return Sound (x.begin() + (long) (from * fs), x.begin() + (long) (to * fs)); }
+/** Between two frequencies, the piece of 0.35 s that begins at `from`, in dB. */
+float pieceDb (const Sound& x, double from, double low, double high, double fs)
+{
+    Sound y (32768, 0.0f);                                          // as long as what bandDb() looks at, the piece in the middle of it
+    const auto n = (size_t) (0.35 * fs), at = (y.size() - n) / 2;
+    for (size_t i = 0; i < n; ++i) { const auto k = (std::int64_t) (from * fs) + (std::int64_t) i; if (k >= 0 && k < (std::int64_t) x.size()) y[at + i] = x[(size_t) k]; }
+    return test::bandDb (y, low, high, fs);
+}
+}
+
+static test::Suite echoesInTime ("effects: tape, buckets and cloud run unevenly and still keep time", []
+{
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+        for (auto type : { DelayType::tape, DelayType::bucket, DelayType::cloud })
+        {
+            const juce::String kind = delayNames[(int) type];
+            juce::String line = kind + " at " + juce::String (fs) + ", ms off on average / at most / between the sides:";
+            double before = 0.0;
+            for (float ms : { 30.0f, 125.0f, 375.0f, 1900.0f })
+            {
+                if (fs > 50000.0 && ms > 200.0f) continue;
+                // forty soft pulses; where each comes out, by the middle of its power (in the cloud by its loudest moment)
+                constexpr int pulses = 40, half = 24;
+                Rig z (fs);
+                onlyEchoes (z, type, ms, 0.0f, 60.0f);
+                Sound x ((size_t) ((pulses * 0.7 + 0.001 * ms + 0.1) * fs), 0.0f);
+                auto place = [&] (int k) { return (int) std::llround ((0.05 + 0.7 * k) * fs); };
+                for (int k = 0; k < pulses; ++k) for (int i = -half; i <= half; ++i) x[(size_t) (place (k) + i)] = 0.1f + 0.1f * (float) std::cos (juce::MathConstants<double>::pi * i / (half + 1));
+                z.play (x);
+                double sum = 0.0, most = 0.0, apart = 0.0;
+                for (int k = 0; k < pulses; ++k)
+                {
+                    const double due = place (k) + 0.001 * ms * fs;
+                    double at[2] {};
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        const auto& y = c == 0 ? z.l : z.r;
+                        const auto from = (size_t) (due - 0.003 * fs), to = (size_t) (due + 0.003 * fs);
+                        double moment = 0.0, power = 0.0;
+                        for (size_t i = from; i < to; ++i) { moment += (double) i * y[i] * y[i]; power += (double) y[i] * y[i]; }
+                        at[c] = 1000.0 * ((type == DelayType::cloud ? (double) loudestAt (y, from, to) : moment / power) - due) / fs;
+                        most = std::max (most, std::abs (at[c]));
+                    }
+                    sum += 0.5 * (at[0] + at[1]) / pulses;
+                    apart = std::max (apart, std::abs (at[0] - at[1]));
+                }
+                line << "  " << text (ms, 0) << " ms " << text ((float) sum, 2) << "/" << text ((float) most, 2) << "/" << text ((float) apart, 2);
+                const auto name = kind + ", " + text (ms, 0) + " ms at " + juce::String (fs) + ": ";
+                // (the stages of the cloud cannot get shorter than about a millisecond)
+                test::check (most < (type == DelayType::cloud && ms < 100.0f ? 1.3 : 1.0), name + "each within a millisecond, " + text ((float) most, 2));
+                if (type != DelayType::cloud || ms > 100.0f) test::check (std::abs (sum) < 0.2, name + "in time on average, " + text ((float) sum, 3));
+                test::check (apart > 0.004, name + "not the same on both sides");
+                if (type != DelayType::cloud && ms < 1000.0f) test::check (most > before, name + "less even with a longer time");
+                before = most;
+            }
+            std::cout << "  " << line << std::endl;
+        }
+});
+
+static test::Suite echoCharacter ("effects: every echo is softer than the last, and none of them hisses", []
+{
+    const double fs = 48000.0, time = 0.375;
+    const auto x = shortChord (3.0, fs);
+    auto part = [&] (const Sound& y, int k, double low, double high) { return pieceDb (y, time * k - 0.05, low, high, fs); };
+    float firstTop[4] {}, thirdTop[4] {};
+    for (int t = 0; t < 4; ++t)
+    {
+        const juce::String name = juce::String (delayNames[t]) + ": ";
+        auto play = [&] (float tone) { Rig z; onlyEchoes (z, allDelays[t], (float) (1000.0 * time), 65.0f, 0.0f, tone); z.play (x); return z.l; };
+        const auto y = play (0.0f), dark = play (-50.0f), bright = play (50.0f);
+        auto top = [&] (const Sound& s, int k) { return part (s, k, 4000.0, 16000.0) - part (s, k, 200.0, 2000.0); };
+        firstTop[t] = top (y, 1);
+        thirdTop[t] = top (y, 3);
+        const float body = part (y, 3, 200.0, 2000.0) - part (y, 1, 200.0, 2000.0), loud = part (y, 1, 60.0, 16000.0) - part (x, 0, 60.0, 16000.0);
+        std::cout << "  " << name << "above 4 kHz " << text (firstTop[t]) << " dB in the first echo, " << text (top (y, 2)) << " in the second, " << text (thirdTop[t]) << " in the third; the body falls by " << text (-body)
+                  << ", the first is " << text (loud) << " dB as loud as the chord" << std::endl;
+        const float step = allDelays[t] == DelayType::clean ? 0.3f : 1.5f;
+        test::check (top (y, 2) < firstTop[t] - step && thirdTop[t] < top (y, 2) - step, name + "each one darker than the one before");
+        test::check (body < -6.0f && body > -11.0f, name + "the body of the sound falls as the feedback says: " + text (body));
+        test::check (std::abs (loud) < 1.6f, name + "the first echo is as loud as the sound: " + text (loud));
+        // the knob still means what it says, around the character
+        test::check (top (dark, 3) < thirdTop[t] - 6.0f, name + "a dark tone makes them darker still: " + text (top (dark, 3) - thirdTop[t]));
+        const auto thin = part (bright, 3, 60.0, 300.0) - part (bright, 3, 1000.0, 4000.0) - (part (y, 3, 60.0, 300.0) - part (y, 3, 1000.0, 4000.0));
+        test::check (thin < -4.0f && top (bright, 3) > thirdTop[t] + 1.0f, name + "a bright one thinner and brighter: " + text (thin) + ", " + text (top (bright, 3) - thirdTop[t]));
+    }
+    const float plain = part (x, 0, 4000.0, 16000.0) - part (x, 0, 200.0, 2000.0);
+    test::check (firstTop[2] > plain - 1.0f, "the clean one leaves the first echo nearly as it was: " + text (firstTop[2] - plain));
+    test::check (thirdTop[0] < plain - 8.0f && thirdTop[3] < plain - 6.0f, "the third from tape has lost " + text (plain - thirdTop[0]) + " dB, in the cloud " + text (plain - thirdTop[3]));
+    test::check (firstTop[1] < firstTop[0] - 3.0f, "buckets are darker than tape");
+
+    // buckets: the longer the time, the narrower
+    auto edge = [&] (float ms)
+    {
+        Rig z;
+        onlyEchoes (z, DelayType::bucket, ms, 0.0f);
+        const auto n = noise (4.0, fs, 0.02f);
+        z.play (n);
+        const Response h (n, z.l, fs, 60000);
+        const float middle = h.at (600.0);
+        double hz = 700.0;
+        while (hz < 16000.0 && h.at (hz) > middle - 6.0f) hz *= 1.03;
+        return (float) hz;
+    };
+    const float shortEdge = edge (60.0f), longEdge = edge (900.0f);
+    std::cout << "  buckets reach up to " << text (shortEdge, 0) << " Hz at 60 ms, " << text (longEdge, 0) << " Hz at 900" << std::endl;
+    test::check (shortEdge > 1.8f * longEdge && longEdge > 2000.0f && shortEdge < 10000.0f, "the bandwidth narrows as the time gets longer");
+
+    // a sine: warmth from its own partials, nothing between them and nothing folded back; and louder ones are held together
+    for (auto type : { DelayType::tape, DelayType::bucket })
+    {
+        const juce::String name = juce::String (delayNames[(int) type]) + ": ";
+        auto tone = [&] (double hz, float level) { Rig z; onlyEchoes (z, type, 100.0f, 0.0f); z.play (sine (hz, 2.0, fs, level)); return z.l; };
+        const auto soft = tone (440.0, 0.05f), hard = tone (440.0, 0.6f), high = tone (4987.0, 0.4f);
+        const float third = test::toneDb (hard, 1320.0, fs, 48000) - test::toneDb (hard, 440.0, fs, 48000), softThird = test::toneDb (soft, 1320.0, fs, 48000) - test::toneDb (soft, 440.0, fs, 48000);
+        test::check (third > -42.0f && third < -20.0f && softThird < third - 12.0f, name + "a third partial of " + text (third) + " dB when loud, " + text (softThird) + " when soft");
+        test::check (test::rmsDb (hard, 48000) - test::rmsDb (soft, 48000) < 21.0f, name + "21.6 dB between soft and loud become " + text (test::rmsDb (hard, 48000) - test::rmsDb (soft, 48000)));
+        float between = -200.0f, folded = -200.0f;
+        for (double hz : { 100.0, 660.0, 1100.0, 1540.0, 3300.0, 9000.0 }) between = std::max (between, test::toneDb (hard, hz, fs, 48000) - test::toneDb (hard, 440.0, fs, 48000));
+        for (int p = 5; p < 14; ++p) { const double hz = std::abs (std::fmod (p * 4987.0 + 0.5 * fs, fs) - 0.5 * fs); if (hz < 16000.0) folded = std::max (folded, test::toneDb (high, hz, fs, 48000) - test::toneDb (high, 4987.0, fs, 48000)); }
+        std::cout << "  " << name << "third partial " << text (third) << " dB, between the partials " << text (between) << ", folded back " << text (folded) << std::endl;
+        test::check (between < -70.0f && folded < -80.0f, name + "nothing that does not belong there: " + text (between) + ", " + text (folded) + " dB");
+    }
+});
+
+static test::Suite echoWidth ("effects: the echoes get wider, their bass does not, and mono keeps them", []
+{
+    const double fs = 48000.0, time = 0.375;
+    // power of the sides against that of the middle in the first, third and fifth echo, on average over notes that find the machine elsewhere
+    auto wide = [&] (DelayType type, std::initializer_list<double> notes, double low, double high)
+    {
+        std::array<float, 3> found {};
+        const auto x = shortChord (2.3, fs, notes);
+        for (double rest : { 0.1, 0.9, 1.7, 2.6, 3.3, 4.5 })
+        {
+            Rig z;
+            onlyEchoes (z, type, (float) (1000.0 * time), 65.0f, 60.0f);
+            z.silence (rest);
+            z.play (x);
+            Sound mid (z.size()), side (z.size());
+            for (size_t i = 0; i < mid.size(); ++i) { mid[i] = 0.5f * (z.l[i] + z.r[i]); side[i] = 0.5f * (z.l[i] - z.r[i]); }
+            for (size_t k = 0; k < 3; ++k) { const double at = rest + time * (double) (2 * k + 1) - 0.05; found[k] += (pieceDb (side, at, low, high, fs) - pieceDb (mid, at, low, high, fs)) / 6.0f; }
+        }
+        return found;
+    };
+    for (auto type : allDelays)
+    {
+        const juce::String name = juce::String (delayNames[(int) type]) + ": ";
+        const auto body = wide (type, { 110.0, 164.8, 220.0, 277.2 }, 300.0, 3000.0), bass = wide (type, { 60.0 }, 50.0, 70.0);
+        std::cout << "  " << name << "sides against the middle " << text (body[0]) << ", " << text (body[1]) << ", " << text (body[2]) << " dB in the first, third and fifth echo; at 60 Hz " << text (bass[0]) << ", " << text (bass[1]) << ", " << text (bass[2]) << std::endl;
+        if (type == DelayType::cloud) test::check (body[0] > -3.0f && body[2] > -3.0f, name + "wide from the first one on");
+        else test::check (body[1] > body[0] + 0.7f && body[2] > body[1] + 0.7f, name + "wider from pass to pass: " + text (body[0]) + ", " + text (body[1]) + ", " + text (body[2]));
+        test::check (body[2] < 3.0f, name + "but not hollow in mono: " + text (body[2]));
+        test::check (std::max ({ bass[0], bass[1], bass[2] }) < -14.0f, name + "the bass stays in the middle");
+        // with no width a mono sound stays (nearly) mono
+        Rig none;
+        onlyEchoes (none, type, 375.0f, 65.0f);
+        none.play (shortChord (2.3, fs));
+        double lr = 0.0, ll = 0.0, rr = 0.0;
+        for (size_t i = 0; i < none.size(); ++i) { lr += (double) none.l[i] * none.r[i]; ll += (double) none.l[i] * none.l[i]; rr += (double) none.r[i] * none.r[i]; }
+        test::check (lr / std::sqrt (ll * rr) > 0.95, name + "without width both sides are alike: " + text ((float) (lr / std::sqrt (ll * rr)), 3));
+    }
+});
+
+static test::Suite echoCloud ("effects: the cloud melts from pass to pass and does not ring", []
+{
+    const double fs = 48000.0;
+    // how much of an echo's power lies further than 25 ms from where it is due
+    auto spread = [&] (DelayType type, int k)
+    {
+        Rig z;
+        onlyEchoes (z, type, 375.0f, 75.0f, 60.0f);
+        Sound x ((size_t) (2.6 * fs), 0.0f);
+        const auto click = noise (0.004, fs, 0.4f);
+        std::copy (click.begin(), click.end(), x.begin() + 2000);
+        z.play (x);
+        const double due = 2096.0 + 0.375 * fs * k;
+        double near = 0.0, all = 0.0;
+        for (auto i = (size_t) (due - 0.1875 * fs); i < (size_t) (due + 0.1875 * fs); ++i)
+        {
+            const double e = (double) z.l[i] * z.l[i] + (double) z.r[i] * z.r[i];
+            all += e;
+            if (std::abs ((double) i - due) < 0.025 * fs) near += e;
+        }
+        return (float) (1.0 - near / all);
+    };
+    const float first = spread (DelayType::cloud, 1), second = spread (DelayType::cloud, 2), fourth = spread (DelayType::cloud, 4), tape = spread (DelayType::tape, 4);
+    std::cout << "  outside 25 ms: " << text (100.0f * first, 0) << " % of the first echo, " << text (100.0f * second, 0) << " % of the second, " << text (100.0f * fourth, 0) << " % of the fourth; on tape " << text (100.0f * tape, 0) << " %" << std::endl;
+    test::check (first < 0.1f && second > first + 0.15f && fourth > second + 0.1f && fourth > 0.6f, "each pass in more pieces");
+    test::check (tape < 0.02f, "tape keeps them in one");
+    // no frequency stands out of the wash
+    Rig z;
+    onlyEchoes (z, DelayType::cloud, 375.0f, 85.0f, 60.0f);
+    Sound x = noise (0.2, fs, 0.2f);
+    x.resize ((size_t) (8.0 * fs), 0.0f);
+    z.play (x);
+    float highest = -200.0f, mean = 0.0f;
+    int n = 0;
+    std::vector<double> power ((size_t) Response::size / 2);
+    Response::add (z.l, power, (size_t) (1.5 * fs));
+    std::vector<float> bands;
+    for (double hz = 300.0; hz < 3000.0; hz *= 1.03)
+    {
+        double e = 0.0;
+        const int low = (int) (hz * Response::size / fs), high = std::max (low + 1, (int) (1.03 * hz * Response::size / fs));
+        for (int k = low; k < high; ++k) e += power[(size_t) k];
+        bands.push_back ((float) (10.0 * std::log10 (e / (high - low))));
+    }
+    for (size_t k = 4; k + 4 < bands.size(); ++k) { float around = 0.0f; for (size_t j = k - 4; j <= k + 4; ++j) around += bands[j] / 9.0f; highest = std::max (highest, bands[k] - around); mean += bands[k]; ++n; }
+    std::cout << "  the highest peak in the wash: " << text (highest) << " dB above its surroundings" << std::endl;
+    test::check (highest < 5.0f && std::isfinite (mean / (float) n), "nothing rings: " + text (highest));
+});
+
+static test::Suite echoLoop ("effects: all the way up a delay sings and stays in the room", []
+{
+    const double fs = 48000.0;
+    const auto x = shortChord (24.0, fs);
+    for (float ms : { 90.0f, 375.0f })
+        for (auto type : allDelays)
+        {
+            const juce::String name = juce::String (delayNames[(int) type]) + ", " + text (ms, 0) + " ms: ";
+            Rig z;
+            onlyEchoes (z, type, ms, 100.0f, 60.0f);
+            z.play (x);
+            const auto end = piece (z.l, 20.0, 24.0, fs), other = piece (z.r, 20.0, 24.0, fs);
+            const float level = test::rmsDb (end), low = test::bandDb (end, 20.0, 80.0, fs), body = test::bandDb (end, 120.0, 1500.0, fs), high = test::bandDb (end, 4000.0, 20000.0, fs);
+            double mean = 0.0;
+            for (float s : end) mean += s;
+            std::cout << "  " << name << text (level) << " dB after 20 s (" << text (test::rmsDb (piece (z.l, 1.0, 5.0, fs))) << " at first), lows " << text (low - body) << ", highs " << text (high - body) << std::endl;
+            const bool sings = type == DelayType::tape || type == DelayType::bucket;
+            test::check (level < -9.0f && level > (sings ? -30.0f : -60.0f) && test::rmsDb (other) < -9.0f, name + "it holds its level: " + text (level));
+            test::check (low < body - 12.0f && high < body - 20.0f, name + "in the middle of the spectrum");
+            test::check (std::abs (mean / (double) end.size()) < 0.002, name + "no direct current");
+            // a little less than that and it goes away
+            Rig less;
+            onlyEchoes (less, type, ms, 95.0f, 60.0f);
+            less.play (x);
+            test::check (test::rmsDb (piece (less.l, 20.0, 24.0, fs)) < test::rmsDb (piece (less.l, 1.0, 5.0, fs)) - 15.0f, name + "at 95 % it fades");
+        }
+});
+
+static test::Suite echoDuck ("effects: the echoes step back while there is something in front of them", []
+{
+    const double fs = 48000.0;
+    for (float db : { -12.0f, -30.0f })
+        for (auto type : allDelays)
+        {
+            // a chord for a second, silence for one: what comes out besides the dry sound
+            auto x = chord ({ 220.0, 277.2, 329.6 }, 1.5, fs, db);
+            for (size_t i = 0; i < 240; ++i) x[i] *= (float) i / 240.0f;
+            x.resize ((size_t) (3.5 * fs), 0.0f);
+            auto wet = [&] (float duck) { Rig z; onlyEchoes (z, type, 250.0f, 85.0f); z[delayDuck] = duck; z.play (x); return z.l; };
+            const auto none = wet (0.0f), half = wet (50.0f), full = wet (100.0f);
+            auto less = [&] (const Sound& y, double from, double to) { return test::rmsDb (piece (none, from, to, fs)) - test::rmsDb (piece (y, from, to, fs)); };
+            const auto name = juce::String (delayNames[(int) type]) + " at " + text (db, 0) + ": ";
+            const float held = less (full, 0.6, 1.4), middle = less (half, 0.6, 1.4), soon = less (full, 1.5, 1.55), later = less (full, 1.8, 1.9), gone = less (full, 2.6, 3.0);
+            if (type == DelayType::tape) std::cout << "  " << name << text (held) << " dB back under the chord, " << text (soon) << " right after it, " << text (later) << " after 0.35 s, " << text (gone) << " after a second" << std::endl;
+            test::check (std::abs (held - 14.0f) < 1.0f && std::abs (middle - 7.0f) < 0.7f, name + "14 dB at 100 %, 7 at 50: " + text (held) + ", " + text (middle));
+            test::check (soon > 9.0f && later < 8.0f && later > 1.0f && gone < 1.0f, name + "comes forward again within half a second: " + text (soon) + ", " + text (later) + ", " + text (gone));
+        }
+    // quick enough for a note that comes out of nothing
+    Rig z, plain;
+    for (auto* r : { &z, &plain }) { onlyEchoes (*r, DelayType::clean, 100.0f, 95.0f); r->play (chord ({ 220.0 }, 0.3, fs, -15.0f)); }
+    for (auto* r : { &z, &plain }) r->silence (1.0);
+    z[delayDuck] = 100.0f;
+    for (auto* r : { &z, &plain }) r->play (chord ({ 440.0 }, 0.1, fs, -15.0f));
+    const size_t from = z.size() - 4800;
+    const float after = test::rmsDb (plain.l, from + 1200, from + 2400) - test::rmsDb (z.l, from + 1200, from + 2400);
+    test::check (after > 8.0f, "after 25 ms it has gone back by " + text (after) + " dB");
+});
+
+static test::Suite echoTypes ("effects: echoes outlive another type of delay", []
+{
+    const double fs = 48000.0;
+    for (int a = 0; a < 4; ++a)
+        for (int b = 0; b < 4; ++b)
+        {
+            if (a == b) continue;
+            Rig z, still;
+            for (auto* r : { &z, &still }) { onlyEchoes (*r, allDelays[a], 300.0f, 80.0f, 40.0f); r->play (shortChord (0.7, fs)); }
+            z.s.delayType = allDelays[b];
+            for (auto* r : { &z, &still }) r->silence (1.2);
+            float most = 0.0f;
+            for (double t = 0.7; t < 1.7; t += 0.3) most = std::max (most, std::abs (test::rmsDb (piece (z.l, t, t + 0.3, fs)) - test::rmsDb (piece (still.l, t, t + 0.3, fs))));
+            test::check (most < 4.5f, juce::String (delayNames[a]) + " to " + delayNames[b] + ": within " + text (most) + " dB of what would have been");
+        }
 });
 
 static test::Suite choruses ("effects: the chorus is wide, smooth and does not ring", []
@@ -943,7 +1292,7 @@ static test::Suite allocates ("effects: allocates nothing", []
         {
             shake (z, rng);
             if (k % 3 == 0) z.on ((Fx) rng.nextInt (8), rng.nextInt (3) > 0);
-            if (k % 5 == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.delayDivision = rng.nextInt (18); }
+            if (k % 5 == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.delayType = (DelayType) rng.nextInt (4); z.s.reverbType = rng.nextInt (8); z.s.delayDivision = rng.nextInt (18); }
             if (k % 7 == 0) std::swap (z.s.patch.fxOrder[(size_t) rng.nextInt (8)], z.s.patch.fxOrder[(size_t) rng.nextInt (8)]);
             for (auto* x : { &l, &r }) for (auto& e : *x) e = rng.nextFloat() - 0.5f;
             test::startCounting();
@@ -987,6 +1336,16 @@ static test::Suite costs ("effects: what they cost", []
         const float a = cost (all), o = cost (off);
         line << ", all " << text (a) << " (" << text ((float) (a * fs * 1.0e-7), 2) << " % of a core), off " << text (o);
         std::cout << "  " << line << std::endl;
+        juce::String kinds = "the delay:";
+        for (auto type : allDelays)
+        {
+            Rig z (fs);
+            z.on (Fx::delay).s.delayType = type;
+            const float ns = cost (z);
+            kinds << " " << delayNames[(int) type] << " " << text (ns);
+            test::check (ns * fs * 1.0e-9 < 0.012 * (fs / 48000.0), juce::String (delayNames[(int) type]) + " delay: " + text ((float) (ns * fs * 1.0e-7), 2) + " % of a core");
+        }
+        std::cout << "  " << kinds << std::endl;
         test::check (a * fs * 1.0e-9 < 0.08, "all of them stay under 8 % of a core");
         test::check (o < 10.0f, "off costs nothing");
     }
