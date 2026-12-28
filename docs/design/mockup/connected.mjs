@@ -35,10 +35,10 @@ const looks={
 };
 const here=path.dirname(fileURLToPath(import.meta.url)),out=process.env.OUT||path.join(here,'out'),fonts=path.resolve(here,'../../../../st-shell/resources/fonts');fs.mkdirSync(out+'/project',{recursive:true});
 const ff=[['Regular',400],['Medium',500],['SemiBold',600],['Bold',700]].map(([f,w])=>`@font-face{font-family:Inter;font-weight:${w};src:url("file://${fonts}/Inter-${f}.ttf")}`).join('');
-const names=(process.env.ONLY||'cards,'+Object.keys(looks)).split(',').map(s=>s.trim()),boards={},order=[];
+const names=(process.env.ONLY||Object.keys(looks)+',cards').split(',').map(s=>s.trim()),boards={},order=[];
 names.forEach((id,i)=>{Object.assign(look,plain,looks[id]||{});k.reset('c'+i+'_');const s=v.home(),t=(looks[id]||{title:'Now: separate cards'}).title,bad=s.match(/.{60}(NaN|undefined).{20}/);if(bad)console.log('BAD VALUE in',id,bad[0]);
  fs.writeFileSync(`${out}/${id}.html`,`<!doctype html><meta charset=utf-8><style>${ff}body{margin:0;background:#000}</style>${s}`);
- const x=s.replace(/<(stop|rect|circle|path|ellipse)([^<>]*?)\/>/g,'<$1$2></$1>'),file=id[0].toUpperCase()+id.slice(1);
+ const x=s.replace(/<(stop|rect|circle|path|ellipse)([^<>]*?)\/>/g,'<$1$2></$1>'),file=i?id[0].toUpperCase()+id.slice(1):'Main';
  fs.writeFileSync(`${out}/project/${file}.dc.html`,`<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>ST Synth: ${t}</title>\n<script src="./support.js"></script>\n</head>\n<body>\n<x-dc>\n<helmet>\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">\n<style>\nbody{margin:0}\n</style>\n</helmet>\n<div style="position: relative; width: ${W}px; height: ${H}px; overflow: hidden; background: #100f12">${x}</div>\n</x-dc>\n<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":${W},"height":${H}}}'>\nclass Component extends DCLogic {\nrenderVals() {\nreturn {};\n}\n}\n</script>\n</body>\n</html>\n`);
- boards[file+'.dc.html']={x:(i%2)*(W+80),y:Math.floor(i/2)*(H+110),w:W,h:H,title:t};order.push(file+'.dc.html');console.log(id,Math.round(x.length/1024)+'KB')});
+ boards[file+'.dc.html']={x:(i%2)*(W+80),y:Math.floor(i/2)*(H+120),w:W,h:H,title:t};order.push(file+'.dc.html');console.log(id,Math.round(x.length/1024)+'KB')});
 fs.writeFileSync(out+'/project/canvas.json',JSON.stringify({v:3,createdOnFiles:{v:1,at:new Date().toISOString()},title:'ST Synth: connected layouts',launch:{view:'canvas'},pages:[],boards,order,notes:{},designSystems:[]}));
