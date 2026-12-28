@@ -61,7 +61,7 @@ namespace
     {
         auto s = Settings::defaults();
         for (auto& source : s.sources) { source.type = SourceType::wavetable; source.randomPhase = 0.0f; source.warp1 = source.warp2 = Warp::off; }
-        s.voice.drift = 0.0f;
+        s.voice.drift = s.voice.warmth = 0.0f;                          // (the finish would colour what is compared)
         s.filters[0].on = s.filters[1].on = s.sub.on = false;
         s.patch.numRoutes = 0;
         return s;

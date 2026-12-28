@@ -23,8 +23,9 @@ struct Shot
 void set (StSynthProcessor&, const juce::String& id, float plainValue);
 float get (StSynthProcessor&, const juce::String& id);
 
-/** A synth on Init, which most tests start from; a new one has the first preset. */
-struct InitSynth : StSynthProcessor { InitSynth() { presets.loadPreset (0); } };
+/** A synth on Init, which most tests start from; a new one has the first preset. Without the finish, which would colour what is measured:
+    a preset that is loaded brings its own. */
+struct InitSynth : StSynthProcessor { InitSynth(); };
 
 void open (StSynthProcessor&, double fs = 48000.0, int block = 512, int channels = 2);
 /** Delivers messages until the sounds the patch names have been loaded. */

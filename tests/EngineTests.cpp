@@ -32,12 +32,12 @@ namespace
         return set;
     }
 
-    /** One wavetable source on a sine, nothing random. */
+    /** One wavetable source on a sine, nothing random, and no finish to colour it. */
     Settings plain()
     {
         auto s = Settings::defaults();
         for (auto& source : s.sources) { source.type = SourceType::wavetable; source.randomPhase = 0.0f; }
-        s.voice.drift = 0.0f;
+        s.voice.drift = s.voice.warmth = 0.0f;
         s.filters[0].on = s.filters[1].on = false;
         s.patch.numRoutes = 0;
         return s;
@@ -193,6 +193,7 @@ static test::Suite engineBlocks ("engine: the size of the host's blocks changes 
         if (what == 2)
         {
             s.blend.on = true;
+            s.voice.warmth = 0.7f;
             s.filters[0].on = true;
             knob (s, target::filter (0, target::cutoff), 1500.0f);
             route (s, srcEnv + 2, target::filter (0, target::cutoff), 0.3f);
@@ -215,7 +216,7 @@ static test::Suite engineBlocks ("engine: the size of the host's blocks changes 
             line << " " << block << ": " << str (d, 1) << " dB";
             test::check (d < -80.0, "blocks of " + juce::String (block) + " differ by " + str (d, 1) + " dB");
         }
-        std::cout << "  " << (what == 0 ? "FM" : what == 1 ? "feedback FM" : "blend and filter") << ", against blocks of 480:" << line << std::endl;
+        std::cout << "  " << (what == 0 ? "FM" : what == 1 ? "feedback FM" : "blend, filter and finish") << ", against blocks of 480:" << line << std::endl;
     }
 });
 
@@ -934,7 +935,7 @@ static test::Suite engineFuzz ("engine: survives anything", []
             s.blend.on = rng.nextBool(); s.blend.mode = (BlendMode) rng.nextInt (3); s.blend.path = (PathType) rng.nextInt ((int) PathType::count); s.blend.division = rng.nextInt (18); s.blend.follow = (Follow) rng.nextInt (3); s.blend.smooth = rng.nextFloat();
             for (auto& on : s.fxOn) on = rng.nextInt (3) == 0;
             s.driveType = (DriveType) rng.nextInt (7); s.reverbType = rng.nextInt (4); s.delaySync = rng.nextBool(); s.delayDivision = rng.nextInt (18);
-            s.voice = { 1 + rng.nextInt (6), rng.nextInt (4) == 0, rng.nextBool(), rng.nextBool() ? 300.0f * rng.nextFloat() : 0.0f, rng.nextFloat(), rng.nextFloat(), 2.0f * rng.nextFloat() - 1.0f, rng.nextFloat(), rng.nextInt (25), 400.0f + 80.0f * rng.nextFloat(), 1 << rng.nextInt (fs > 100000.0 ? 2 : 3) };
+            s.voice = { 1 + rng.nextInt (6), rng.nextInt (4) == 0, rng.nextBool(), rng.nextBool() ? 300.0f * rng.nextFloat() : 0.0f, rng.nextFloat(), rng.nextFloat(), 2.0f * rng.nextFloat() - 1.0f, rng.nextFloat(), rng.nextInt (25), 400.0f + 80.0f * rng.nextFloat(), 1 << rng.nextInt (fs > 100000.0 ? 2 : 3), rng.nextFloat() };
             s.arp = { rng.nextInt (4) == 0, (ArpMode) rng.nextInt (6), rng.nextInt (18), 1 + rng.nextInt (4), rng.nextFloat(), rng.nextFloat() };
             s.chords = { rng.nextInt (4) == 0, rng.nextBool(), rng.nextBool(), 3 + rng.nextInt (5), rng.nextFloat(), rng.nextInt (4), rng.nextInt (3) };
             s.strum = { rng.nextBool() ? 200.0f * rng.nextFloat() : 0.0f, 2.0f * rng.nextFloat() - 1.0f, rng.nextFloat(), 2.0f * rng.nextFloat() - 1.0f, (StrumOrder) rng.nextInt (4), rng.nextBool() };
