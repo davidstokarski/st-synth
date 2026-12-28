@@ -11,21 +11,29 @@ const seam=(x,y0,y1)=>P(`M${x} ${y0}V${y1}`,lgU(0,y0,0,y1,[[0,'#000',.5],[.75,'#
 const soft=(cx,cy,rx,ry,c,a)=>`<g transform="translate(${cx} ${cy}) scale(1 ${n(ry/rx,3)})">${C(0,0,rx,rgU(0,0,rx,[[0,c,a],[.3,c,a*.72],[.6,c,a*.27],[.82,c,a*.06],[1,c,0]]))}</g>`;
 const cut=(x,y,w,h,r,s)=>G(s,`clip-path="url(#${def(i=>`<clipPath id="${i}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath>`)})"`);
 
+/** light: of the glows; threads: of a source to a filter; ink: how strong they are, from: at their beginning, under the display; lines: between the sections */
+const flow=({light=1,threads=9,ink=1,from=.1,lines=0}={})=>{
+ let s=face(6,48,1268,612,14,'#26242b','#19181d'),g='';
+ [[325,190,OR,300,250],[703,190,PU,300,250],[1081,190,BL,300,250],[72,250,GR,170,170],[140,450,OR,230,150],[330,470,PU,250,150],[470,470,BL,170,130],[640,450,YE,260,130],[1060,450,CY,320,140],[765,620,IV,330,90]].forEach(([x,y,c,rx,ry],i)=>g+=soft(x,y,rx,ry,c,light*(i<4?.2:i<7?.12:.075)));
+ // a source's threads leave the whole width of its display and gather at the button of the filter that takes it
+ const run=(x0,x1,y0,tx,ty,c,N,a)=>{for(let i=0;i<N;i++){const t=i/(N-1),x=lerp(x0,x1,t),e=tx+(t-.5)*16,m=ty-y0;g+=P(`M${n(x)} ${y0}C${n(x)} ${n(y0+m*.62)} ${n(e)} ${n(y0+m*.45)} ${n(e)} ${ty}`,lgU(0,y0,0,ty,from?[[0,c,from],[.45,c,a*.75],[1,c,a]]:[[0,c,0],[.22,c,a*.1],[.46,c,a*.85],[1,c,a]]),1)}};
+ const few=Math.max(3,Math.round(threads*.78));
+ run(160,470,221,38,458,OR,threads,.5*ink);run(560,860,221,76,458,PU,few,.42*ink);run(560,860,221,329,458,PU,few,.42*ink);run(930,1220,221,367,458,BL,threads,.5*ink);run(28,118,270,406,458,GR,Math.max(3,threads-3),.42*ink);
+ s+=cut(6,48,1268,612,14,g);
+ if(lines)s+=[[135,60,300],[513,60,300],[891,60,300],[261,372,540],[513,372,540],[849,356,540],[513,566,650],[1017,566,650]].map(([x,a,b])=>down(x,a,b,.15*lines)).join('')+across(551,16,1264,.13*lines)+across(173,18,128,.13*lines);
+ return s};
+
 const looks={
  // 1. no panels at all: one sheet, thin lines that fade out where the sections meet
  surface:{title:'1  One surface',card:none,bar:none,behind:()=>face(6,48,1268,612,14)+
   [[135,60,326],[513,60,326],[891,60,326],[261,356,540],[513,356,540],[849,356,540],[513,566,650],[1017,566,650]].map(([x,a,b])=>down(x,a,b)).join('')+across(339,16,1264)+across(551,16,1264)+across(173,18,128)},
  // 2. three trays, one per step of the sound; the sections in a tray share its title bar and are only parted by a seam
  trays:{title:'2  Three trays',card:none,bar:none,behind:()=>[[48,289,[135,513,891]],[341,208,[261,513,849]],[553,107,[513,1017]]].map(([y,h,xs],i)=>face(8,y,1264,h,12)+(i<2?F(`M8 ${y+30}V${y+12}A12 12 0 0 1 20 ${y}H1260A12 12 0 0 1 1272 ${y+12}V${y+30}Z`,'#fff','opacity=".04"')+P(`M9 ${y+30.5}H1271`,'#000',1,'opacity=".32"'):'')+xs.map(x=>seam(x,y+1,y+h-1)).join('')).join('')+across(173,18,128)},
- // 3. one sheet, lit by its sources; threads of their colour run to the filters they go to, and on into the effects
- flow:{title:'3  Flowing colour',card:none,bar:none,behind(){
-  let s=face(6,48,1268,612,14,'#26242b','#19181d'),g='';
-  [[325,190,OR,300,250],[703,190,PU,300,250],[1081,190,BL,300,250],[72,250,GR,170,170],[140,450,OR,230,150],[330,470,PU,250,150],[470,470,BL,170,130],[640,450,YE,260,130],[1060,450,CY,320,140],[765,620,IV,330,90]].forEach(([x,y,c,rx,ry],i)=>g+=soft(x,y,rx,ry,c,i<4?.2:i<7?.12:.075));
-  // a source's threads leave the whole width of its display and gather at the button of the filter that takes it
-  const run=(x0,x1,y0,tx,ty,c,c2,N=9,a=.5)=>{for(let i=0;i<N;i++){const t=i/(N-1),x=lerp(x0,x1,t),e=tx+(t-.5)*16,m=(ty-y0);g+=P(`M${n(x)} ${y0}C${n(x)} ${n(y0+m*.62)} ${n(e)} ${n(y0+m*.45)} ${n(e)} ${ty}`,lgU(0,y0,0,ty,[[0,c,.1],[.45,c,a*.75],[1,c2||c,a]]),1)}};
-  run(160,470,221,38,458,OR);run(560,860,221,76,458,PU,null,7,.42);run(560,860,221,329,458,PU,null,7,.42);run(930,1220,221,367,458,BL);run(28,118,270,406,458,GR,null,6,.42);
-  const on=(tx,c)=>{for(let i=0;i<7;i++){const t=i/6,x=tx+(t-.5)*90,e=544+t*60;g+=P(`M${n(x)} 548C${n(x)} ${n(566+t*8)} ${n(x+60)} ${n(658-t*5)} ${n(e)} ${n(638-t*2)}`,lgU(x,0,e,0,[[0,c,.42],[1,IV,.3]]),1)}};
-  return s+cut(6,48,1268,612,14,g)}},
+ // 3. one sheet, lit by its sources; threads of their colour run to the filters they go to
+ flow:{title:'3  Flowing colour',card:none,bar:none,behind:()=>flow()},
+ // the two together: the sheet and its fading lines, with less light and fewer, fainter threads that only show between the rows
+ quiet:{title:'5  One surface, colour a bit quieter',card:none,bar:none,behind:()=>flow({light:.62,threads:6,ink:.66,from:0,lines:.8})},
+ hush:{title:'6  One surface, colour quieter still',card:none,bar:none,behind:()=>flow({light:.4,threads:4,ink:.45,from:0,lines:1})},
  // 4. the displays of a row are one long window; all controls stand on the sheet under it
  horizon:{title:'4  Long windows',card:none,bar:none,display:none,behind(){
   const pane=(x,y,w,h,xs)=>R(x,y,w,h,0,'#0d0c0f')+P(`M${x} ${y+.5}H${x+w}`,'#000',1,'opacity=".6"')+P(`M${x} ${y+h-.5}H${x+w}`,'#fff',1,'opacity=".08"')+xs.map(u=>fade(u,y+4,u,y+h-4,'#fff',.2)).join('');
