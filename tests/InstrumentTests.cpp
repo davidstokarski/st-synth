@@ -478,7 +478,7 @@ static test::Suite changesPlaying ("instrument: changing anything while it plays
         juce::MemoryBlock m;
         other.getStateInformation (m);
         r.p.setStateInformation (m.getData(), (int) m.getSize());
-    }, 5.0, 0.6);                                                       // (a restless sound that fades: later on it is too soft to go by)
+    }, 3.0, 0.52);                                                      // (a sound that fades: what it has right behind the change is its own)
 });
 
 //==============================================================================

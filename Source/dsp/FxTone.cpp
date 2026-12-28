@@ -322,9 +322,15 @@ public:
         fs = sampleRate;
         rate = kCell / fs;
         share = 1.0 - std::exp (-kCell / (0.06 * fs));
-        for (size_t k = 0; k < numTurns; ++k) { places[k] = std::tan (sd::kPi * 420.0 * std::exp2 ((double) k) / fs); phases[k] = 0.37 * (double) k; }
+        for (size_t k = 0; k < numTurns; ++k) places[k] = std::tan (sd::kPi * 420.0 * std::exp2 ((double) k) / fs);
         top = sd::BiquadCoeffs::design (sd::BiquadType::highShelf, fs, 6000.0, 0.6, -7.0);
         lastCorner = 0.0;
+        begin();
+    }
+    /** From the very beginning, the wandering too. */
+    void begin() noexcept
+    {
+        for (size_t k = 0; k < numTurns; ++k) phases[k] = 0.37 * (double) k;
         reset();
     }
     void reset() noexcept
@@ -438,6 +444,7 @@ public:
     void reset() noexcept override
     {
         for (auto& s : sections) s.reset();
+        bloom.begin();
         blooms = false;
         extra.aim (0.0f, true);
     }

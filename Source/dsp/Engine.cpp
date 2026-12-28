@@ -233,6 +233,7 @@ struct Engine::Impl
         chunkAt = 0;
         planned = false;
         knobsKnown = false;
+        outGain.fill (-1.0f);
         sourcePeaks = {};
         feedback.tap.forget();
         publishSilence();
@@ -684,6 +685,7 @@ struct Engine::Impl
             outRight = globals[(size_t) target::outGain];
         }
         const float gain = outputGain (globals), gainRight = juce::exactlyEqual (outRight, globals[(size_t) target::outGain]) ? gain : st::dsp::dbToGain (outRight);
+        if (outGain[0] < 0.0f) outGain = { gain, gainRight };       // nothing to glide from
         if (! sounds && effects.isSilent() && finish.isSilent()) { outGain = { gain, gainRight }; return; }
 
         auto here = *transport;

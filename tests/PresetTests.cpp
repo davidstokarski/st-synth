@@ -45,11 +45,16 @@ static test::Suite presetsSuite ("Presets", []
     test::open (p);
     p.setNonRealtime (true);
     test::pumpUntilReady (p);
-    p.reset();
-    const auto once = test::playPhrase (p, "Pads");
-    p.reset();
-    const auto again = test::playPhrase (p, "Pads");
-    check (once.left == again.left && once.right == again.right, "after a reset the same notes sound the same to the bit: a bounce is one that can be made again");
+    for (const char* without : { "", "fx_drive_on" })                       // (the drive's latency hides how the first samples begin)
+    {
+        if (*without != 0) test::set (p, without, 0.0f);
+        test::set (p, "fx_width_on", 1.0f);
+        test::set (p, "fx_width_width", 160.0f);
+        std::vector<test::Take> takes;
+        for (int k = 0; k < 3; ++k) { p.reset(); takes.push_back (test::playPhrase (p, "Pads")); }
+        for (size_t k = 1; k < takes.size(); ++k)
+            check (takes[0].left == takes[k].left && takes[0].right == takes[k].right, "after a reset the same notes sound the same to the bit: a bounce is one that can be made again");
+    }
 
     p.presets.loadPreset (0);
     check (p.patch.getRoutes().empty() && p.patch.getChords().empty(), "Init takes them away again");
