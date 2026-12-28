@@ -1,7 +1,7 @@
 #include "Harness.h"
 #include "ui/RecordingPicture.h"
 #include "ui/TablePicture.h"
-#include "dsp/Sources.h"
+#include "dsp/SourceParts.h"
 #include "dsp/Voice.h"
 #include <map>
 
@@ -127,17 +127,18 @@ static test::Suite pictureBars ("picture: the bars are the partials that are hea
             float loudest = 0.0f;
             for (int k = 0; k < 40; ++k) loudest = juce::jmax (loudest, spectrum.frame (0)[k], spectrum.frame (1)[k]);
             const double hz = 440.0 * std::pow (2.0, (note - 69) / 12.0);
-            // what is above the highest pitch that sounds has been left out by the voice, so the rest is a larger part of the whole
+            // what is above the highest pitch that sounds has been left out by the voice, and the top is soft, so the rest is a larger part of the whole
+            auto heardOf = [&] (int k) { return frame[k] * source::topOf ((float) (hz * (k + 1))); };
             float power = 0.0f;
             int heard = 0;
-            for (int k = 0; k < 40; ++k) if (hz * (k + 1) < 19000.0) { power += frame[k] * frame[k]; ++heard; }
+            for (int k = 0; k < 40; ++k) if (hz * (k + 1) < 19000.0) { power += heardOf (k) * heardOf (k); ++heard; }
             check (bars.count == 40, "a bar for each partial: " + juce::String (bars.count));
             const float high = Presence::heightOf (r.live.getLoudness());
             float worst = 0.0f;
             for (int k = 0; k < 40; ++k)
             {
                 if (std::abs (hz * (k + 1) - 20500.0) < 1600.0) continue;       // on the way out
-                const float should = k < heard ? high * std::pow (juce::jmin (1.0f, frame[k] / std::sqrt (power) / loudest), 0.42f) : 0.0f;
+                const float should = k < heard ? high * std::pow (juce::jmin (1.0f, heardOf (k) / std::sqrt (power) / loudest), 0.42f) : 0.0f;
                 worst = juce::jmax (worst, std::abs (bars.height[(size_t) k] - should));
             }
             check (worst < 0.02f && high > 0.5f, "note " + juce::String (note) + " at " + str (position, 0) + " %: bars as high as they should be to " + str (worst, 3) + " of " + str (high));

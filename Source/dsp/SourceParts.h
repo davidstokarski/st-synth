@@ -14,6 +14,7 @@ constexpr float kSteady = 0.2511886f;                       // -12 dBFS rms
 constexpr float kGrainTrim = 0.615f;                        // for grains, behind the warps: they add up to peaks by chance
 constexpr float kMostGain = 3.0f;                           // for content that is mostly silence between peaks
 constexpr int kRoom = kMaxChunk + 8;                        // buffers of a chunk; loops may run up to 3 samples past n
+constexpr float kStartsApart = 0.08f;                       // cycles that two notes may begin apart at full drift, besides the random phase
 constexpr float kPi1 = 3.14159265f, kTwoPi1 = 6.2831853f;
 
 /** From where the last chunk ended to where this one ends. */
@@ -28,6 +29,7 @@ struct Span
 struct Chunk
 {
     int n = 0;
+    float drift = 0.0f;                                     // 0..1, the voice's
     double rate = 48000.0;
     double hzFrom = 440.0, hzTo = 440.0;
     Span position, detune, blend, phase, spray, size, amount[2];
@@ -47,6 +49,31 @@ struct Random
 };
 
 //==============================================================================
+/** Slow, irregular curves for every copy, each at a pace of its own and none like another: smooth curves through random points one third
+    of a second to a second apart. Worked out every 5 ms with straight lines in between, so the size of the chunks makes no difference. */
+class Wander
+{
+public:
+    enum What { pitch, level, side, numWhats };
+    void prepare (double rate) noexcept { every = juce::jmax (16, (int) (0.005 * rate)); begun = 0; }
+    void start (std::uint32_t seed) noexcept { random.seed (seed); begun = done = 0; }
+    /** On by n samples. A copy that was not there before begins anywhere on its curves. */
+    void advance (int n, int copies) noexcept;
+    /** Now: -1..1, 0.4 rms. */
+    float at (What w, int u) const noexcept { const auto& k = walks[(size_t) u][(size_t) w]; return k.from + (k.to - k.from) * (float) done / (float) every; }
+private:
+    struct Walk
+    {
+        std::array<float, 4> points {};
+        float t = 0.0f, pace = 0.0f, from = 0.0f, to = 0.0f;                // way to the next point, and by how much every step
+        float value() const noexcept;
+    };
+    void step (Walk&) noexcept;
+    std::array<std::array<Walk, numWhats>, kMaxUnison> walks {};
+    Random random;
+    int every = 480, done = 0, begun = 0;
+};
+
 /** Copies of a source side by side: where each sits in pitch and in the stereo picture. */
 struct Unison
 {
@@ -54,12 +81,22 @@ struct Unison
     std::array<float, kMaxUnison> place {};                 // -1..1 of the detune, sorted, no two gaps alike
     std::array<float, kMaxUnison> panLeft {}, panRight {};  // 1 = centre
     std::array<bool, kMaxUnison> centre {};
+    std::array<float, kMaxUnison> strayed {};               // octaves away from its place at the moment
+    std::array<float, kMaxUnison> strayLeft {}, strayRight {};      // the same for its level, 1 = where it belongs
+    float strays = 0.0f;                                    // how far they stray, octaves rms
 
+    Unison() noexcept { still(); }
     void arrange (int copies) noexcept;
+    /** Where the copies are now: a stack that beats in a fixed pattern sounds like a machine. A copy strays by a cent or two at most, less
+        when the copies are close together, and not at all without drift or detune. */
+    void stray (const Wander&, float drift, float detune) noexcept;
+    void still() noexcept { strayed.fill (0.0f); strayLeft.fill (1.0f); strayRight.fill (1.0f); strays = 0.0f; }
     /** Gains for this balance; the power of each side adds up to 1. */
     void weigh (float blend, float* left, float* right) const noexcept;
     /** Frequency of copy u: detune 0..1 with a square law, 1 = the outer copies a semitone away. */
-    double ratio (int u, float detune) const noexcept { return quickExp2 (place[(size_t) u] * detune * detune * (1.0 / 12.0)); }
+    double ratio (int u, float detune) const noexcept { return quickExp2 (place[(size_t) u] * detune * detune * (1.0 / 12.0) + strayed[(size_t) u]); }
+    /** Of the highest copy, or a hair above it. */
+    double highest (float detune) const noexcept { return quickExp2 (place[(size_t) (count - 1)] * detune * detune * (1.0 / 12.0) + 2.5 * strays); }
     /** Spread of the frequencies (standard deviation, as part of the frequency). */
     float spread (float detune, const float* gains) const noexcept;
 };
@@ -92,8 +129,24 @@ inline float lift (float w) noexcept
     const float z = w * w;
     return 0.99997937f + z * (7.6710716f + z * (30.875445f + z * 131.27054f));
 }
-/** The same as a filter over the points, for tables that are only mixed. */
-constexpr float kLift0 = 1.73563676f, kLift1 = -0.42985262f, kLift2 = 0.06212625f;
+
+/** What an oscillator leaves of a frequency: -1 dB at 6 kHz, -3 at 12, -6 at 18, by the frequency itself and not by the number of the
+    harmonic, as the last stage of a real one does it. Without it every bright cycle has the same steady hiss on top, whatever the key. */
+inline float topOf (float hz) noexcept { const float z = hz * hz * (1.0f / 1.44e8f); return 1.0f / std::sqrt (1.0f + z * (1.0f + 0.144f * z)); }
+/** The key that pictures are drawn for, where a cycle depends on it: a low A. */
+constexpr float kPictureHz = 110.0f;
+/** Where a sync starts over and a fold turns round, the old way fades into the new one for this long: it tears, but does not spray. */
+constexpr float kEdgeSeconds = 1.1e-4f;
+
+/** lift() and topOf() together as a filter of five points over a cycle that is only mixed. The points lie `apart` from each other, as far
+    as it takes for the filter to repeat between 64 and 128 kHz: within 0.2 dB up to 20 kHz at any pitch, and never more than 1 above. */
+struct Rounding
+{
+    static constexpr int kMostApart = 512;
+    float hz = 0.0f, middle = 1.0f, inner = 0.0f, outer = 0.0f;
+    int apart = 1;
+    void aim (float hz) noexcept;
+};
 
 /** Whole numbers for phases that wrap by themselves: 2^32 = one cycle. */
 #if defined (__clang__) || defined (__GNUC__)
@@ -187,11 +240,12 @@ struct Workbench
     std::vector<float> bins = std::vector<float> ((size_t) (kPad + 1024 + kPad) * 4);       // x { left re, left im, right re, right im }
 };
 
-/** One cycle, ready to be read by any number of copies: frames mixed, warped, limited to what may sound, at kSteady rms. */
+/** One cycle, ready to be read by any number of copies: frames mixed, warped, limited to what may sound, the top rounded. */
 struct Cycle
 {
     static constexpr int kLargest = 4096;
     int bits = 11;                                          // 2^bits points
+    float gain = 1.0f;                                      // what brings them to kSteady
     alignas (16) std::array<float, kLargest + 8> points {};
 };
 struct CycleShape
@@ -200,6 +254,7 @@ struct CycleShape
     Warp warp[2] { Warp::off, Warp::off };
     float amount[2] { 0.0f, 0.0f };
     float harmonics = 1024.0f;                              // the first one that must not sound
+    float hz = kPictureHz;
 };
 
 class WavetableVoice
@@ -223,6 +278,7 @@ private:
     float fade = 0.0f, fadeStep = 0.0f;
     int tickLength = 64, left = 0;                          // samples until the cycle may change again
     CycleShape built;
+    Rounding rounding;
     float slope = 0.0f, slopeSum = 0.0f, lastShift = 0.0f;  // FM: how fast it moves the place, cycles per sample
     std::array<std::uint32_t, kMaxUnison> phase {};
     std::array<double, kMaxUnison> step {};                 // cycles per sample at the end of the last chunk
@@ -248,6 +304,7 @@ private:
     static constexpr int kSize = 2048, kHop = kSize / 4, kRing = 4096, kPad = Workbench::kPad;
     void addFrame (const Chunk&, float t, const Spectrum&, const Unison&, Random&) noexcept;
 
+    void roam (float drift, float hz, Random&) noexcept;
     double baseAt (std::int64_t ringSample) const noexcept;
 
     Workbench* bench = nullptr;
@@ -257,13 +314,16 @@ private:
     double step = 1.0;                                      // ring samples per sample, at the end of the last chunk
     int reach = 0;                                          // FM may read this far to both sides
     bool first = true;                                      // no frame yet
-    float phaseKnob = 0.0f, scatter = 1.0f;
+    float phaseKnob = 0.0f, scatter = 1.0f, late = 0.0f;    // late: where this note begins besides that, cycles
     std::vector<float> ring[2], tail[2];
     std::vector<float> phase;                               // [unison][partial], cycles
     std::array<float, Spectrum::kPartials> pace {};         // cycles per hop of the newest frame, without detune
     std::array<float, kMaxUnison> paceOf {};                // detune of the copies in the newest frame
     std::array<float, Spectrum::kPartials> wander[2] {}, breathRe[2] {}, breathIm[2] {};
     bool wandering = false;
+    std::array<float, Spectrum::kPartials> swell {}, lean {}, swellTo {}, leanTo {};        // drift: 0 = as the spectrum has it, in the middle
+    bool roams = false;
+    int turn = 0;
     float slope = 0.0f, lastShift = 0.0f;                   // FM: how fast it moves the place, cycles per sample
     Partials partials;
     InStep inStep;
@@ -290,11 +350,18 @@ private:
         float t = 0.0f, tStep = 0.0f;                       // place in the window
         float left = 0.0f, right = 0.0f, speed = 0.0f;      // gains; frames per sample at the note's pitch when it began
         float pitch = 1.0f;                                 // its own share of the pitch
+        int copy = 0;                                       // of the unison
         std::uint32_t id = 0;                               // for pictures
     };
     void spawn (const Chunk&, const SampleData&, const Unison&, Random&, float t, int wait, float window) noexcept;
+    float together (const Chunk&, const SampleData&, int copies, int ahead) const noexcept;
 
     double rate = 48000.0, wait = 0.0;
+    std::array<double, kMaxUnison> clock {};                // frames: where in the period of the recording each copy is now
+    // what brings the sum to its level: straight lines from one look at the grains to the next
+    float power = 1.0f, gain = 1.0f, gainStep = 0.0f;
+    int untilLook = 0;
+    InStep inStep;
     std::array<Grain, kGrains> grains;
     int turn = 0, faded = 0, frames = 1, usual = 1;         // the copy whose turn it is; how many grains the settings let sound at once
     std::uint32_t born = 0;                                 // grains so far

@@ -12,6 +12,7 @@ namespace
     constexpr int kPoints = Wavetable::kSize, kHalf = kPoints / 2;
 
     bool bendsPhase (Warp w) noexcept { return w >= Warp::bend && w <= Warp::fold; }
+    bool startsOver (Warp w) noexcept { return w == Warp::sync || w == Warp::fold; }
 
     /** A sum of squares, four times four side by side: in one row every step would wait for the last. */
     struct Power
@@ -21,21 +22,16 @@ namespace
         void add (int lane, Float4 x) noexcept { lanes[lane] += x * x; }
         float total() const noexcept { return sum ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])); }
     };
-    template <int count> float mixed (const float* const* in, const float* weight, float* out) noexcept
+    template <int count> void mixed (const float* const* in, const float* weight, float* out) noexcept
     {
         Float4 w[count];
         for (int k = 0; k < count; ++k) w[k] = four (weight[k]);
-        Power power;
-        for (int i = 0; i < kPoints; i += Power::kStep)
-            for (int j = 0; j < 4; ++j)
-            {
-                const int at = i + 4 * j;
-                Float4 y = w[0] * load4 (in[0] + at);
-                for (int k = 1; k < count; ++k) y += w[k] * load4 (in[k] + at);
-                store4 (out + at, y);
-                power.add (j, y);
-            }
-        return power.total() / (float) kPoints;
+        for (int i = 0; i < kPoints; i += 4)
+        {
+            Float4 y = w[0] * load4 (in[0] + i);
+            for (int k = 1; k < count; ++k) y += w[k] * load4 (in[k] + i);
+            store4 (out + i, y);
+        }
     }
     /** Of the harmonics from .. to - 1. */
     float powerOf (const float* re, const float* im, int from, int to) noexcept
@@ -47,8 +43,8 @@ namespace
         for (; h < to; ++h) rest += re[h] * re[h] + im[h] * im[h];
         return power.total() + rest;
     }
-    /** The table at a position, `share` of the way from a level to the next. `reference`: about the rms with all harmonics. Returns the mean square. */
-    float mix (const Wavetable& t, float position, int level, float share, float* out, float& reference) noexcept
+    /** The table at a position, `share` of the way from a level to the next. `reference`: about the rms with all harmonics. */
+    void mix (const Wavetable& t, float position, int level, float share, float* out, float& reference) noexcept
     {
         const float f = juce::jlimit (0.0f, 1.0f, position) * (float) (t.numFrames - 1);
         const int a = juce::jlimit (0, juce::jmax (0, t.numFrames - 2), (int) f), b = juce::jmin (t.numFrames - 1, a + 1), above = juce::jmin (Wavetable::kLevels - 1, level + 1);
@@ -62,16 +58,17 @@ namespace
         add (b, level, u * (1.0f - share));
         add (a, above, (1.0f - u) * share);
         add (b, above, u * share);
-        switch (n) { case 1: return mixed<1> (in, w, out); case 2: return mixed<2> (in, w, out); case 3: return mixed<3> (in, w, out); default: return mixed<4> (in, w, out); }
+        switch (n) { case 1: mixed<1> (in, w, out); break; case 2: mixed<2> (in, w, out); break; case 3: mixed<3> (in, w, out); break; default: mixed<4> (in, w, out); break; }
     }
 
-    /** The place in the cycle that is played at `x` (0..1) instead of it. */
-    void bendPhase (Warp w, float a, float* x) noexcept
+    /** The place in the cycle that is played at `x` (0..1) instead of it, for the points from `first` on. `edge`: how much of the cycle a turn
+        may take. */
+    void bendPhase (Warp w, float a, float edge, float* x, int first) noexcept
     {
         if (w == Warp::bend)                        // drawn together around the middle, slow at the ends: up to 16 times as fast there
         {
             const float k = quickExp (a * 2.7725887f);
-            for (int i = 0; i < kPoints; ++i)
+            for (int i = first; i < kPoints; ++i)
             {
                 const float p = x[i], q = p < 0.5f ? p + p : 2.0f - (p + p), y = 0.5f * q / (q + k * (1.0f - q));
                 x[i] = p < 0.5f ? y : 1.0f - y;
@@ -80,36 +77,59 @@ namespace
         else if (w == Warp::sync)                   // starts over up to 8 times
         {
             const float r = quickExp (a * 2.0794415f);
-            for (int i = 0; i < kPoints; ++i) { const float y = x[i] * r; x[i] = y - (float) (int) y; }
+            for (int i = first; i < kPoints; ++i) { const float y = x[i] * r; x[i] = y - (float) (int) y; }
         }
         else if (w == Warp::mirror)                 // forwards, then backwards; at the end half and half
         {
             const float m = juce::jmin (0.99999f, 1.0f - 0.5f * a), up = 1.0f / m, down = 1.0f / (1.0f - m);
-            for (int i = 0; i < kPoints; ++i) x[i] = x[i] < m ? x[i] * up : (1.0f - x[i]) * down;
+            for (int i = first; i < kPoints; ++i) x[i] = x[i] < m ? x[i] * up : (1.0f - x[i]) * down;
         }
         else if (w == Warp::squeeze)                // the cycle in the first part, rest after it
         {
             const float r = 1.0f / (1.0f - 0.94f * a);
-            for (int i = 0; i < kPoints; ++i) { const float y = x[i] * r; x[i] = y < 1.0f ? y : 0.0f; }
+            for (int i = first; i < kPoints; ++i) { const float y = x[i] * r; x[i] = y < 1.0f ? y : 0.0f; }
         }
         else if (w == Warp::quantise)               // 48 steps down to 2
         {
             const float steps = quickExp (3.8712010f - 3.1780538f * a), size = 1.0f / steps, wet = juce::jmin (1.0f, a * 25.0f);
-            for (int i = 0; i < kPoints; ++i) { const float y = juce::jmin (0.99999f, ((float) (int) (x[i] * steps) + 0.5f) * size); x[i] += wet * (y - x[i]); }
+            for (int i = first; i < kPoints; ++i) { const float y = juce::jmin (0.99999f, ((float) (int) (x[i] * steps) + 0.5f) * size); x[i] += wet * (y - x[i]); }
         }
-        else if (w == Warp::fold)                   // runs on and is thrown back at the ends of the cycle, up to 5 times
+        else if (w == Warp::fold)                   // runs on and is thrown back at the ends of the cycle, up to 5 times, in small bows
         {
-            const float r = quickExp (a * 1.6094379f);
-            for (int i = 0; i < kPoints; ++i) { const float y = 0.5f * x[i] * r, z = 2.0f * (y - (float) (int) y); x[i] = z > 1.0f ? 2.0f - z : z; }
+            const float r = quickExp (a * 1.6094379f), c = juce::jlimit (1.0e-4f, 0.25f, edge * juce::jmin (r, 12.0f * (r - 1.0f))), bow = 0.5f / c;
+            for (int i = first; i < kPoints; ++i)
+            {
+                const float y = 0.5f * x[i] * r, z = 2.0f * (y - (float) (int) y), p = z > 1.0f ? 2.0f - z : z, q = 1.0f - p;
+                x[i] = q < c && r > 1.0f ? 1.0f - 0.5f * c - bow * q * q : p < c && y > 0.5f ? 0.5f * c + bow * p * p : p;
+            }
         }
     }
-    /** What the two warps make of a cycle. Memoryless ones only: bends of the phase and drive, in the order they stand. */
-    void warpCycle (const float* in, const Warp (&warp)[2], const float (&amount)[2], float* out) noexcept
+    /** Where a cycle that starts over would have been just before its start: the same bends for points that lie before 0. The first bend that
+        starts over runs on evenly there. */
+    void bendEarly (const Warp (&warp)[2], const float (&amount)[2], float edge, float* x, int first) noexcept
     {
-        alignas (16) float x[kPoints];
-        for (int i = 0; i < kPoints; ++i) x[i] = (float) i * (1.0f / (float) kPoints);
-        for (int slot = 1; slot >= 0; --slot) if (amount[slot] > 0.0f) bendPhase (warp[slot], amount[slot], x);     // the second bends what the first has made
-        for (int i = 0; i < kPoints; i += 4)
+        bool before = true;                         // x is still counted from the start, below 0
+        for (int slot = 1; slot >= 0; --slot)
+        {
+            const Warp w = warp[slot];
+            if (amount[slot] <= 0.0f || ! bendsPhase (w)) continue;
+            if (before && startsOver (w))
+            {
+                const float r = quickExp (amount[slot] * (w == Warp::sync ? 2.0794415f : 1.6094379f));
+                for (int i = first; i < kPoints; ++i) { const float y = x[i] * r; x[i] = y - std::floor (y); }
+                before = false;
+                continue;
+            }
+            if (before) for (int i = first; i < kPoints; ++i) x[i] += 1.0f;
+            bendPhase (w, amount[slot], edge, x, first);
+            if (w == Warp::mirror || w == Warp::squeeze) before = false;            // these end where they begin
+            if (before) for (int i = first; i < kPoints; ++i) x[i] -= 1.0f;
+        }
+    }
+    /** The cycle at the places x (0..1): points `first` to kPoints, a multiple of four. */
+    void readAt (const float* in, const float* x, int first, float* out) noexcept
+    {
+        for (int i = first; i < kPoints; i += 4)
         {
             int k[4];
             const Float4 u = split (load4 (x + i) * four ((float) kPoints) + four ((float) (kPoints - 1)), k);
@@ -117,6 +137,26 @@ namespace
             Float4 a = from (0), b = from (1), c = from (2), d = from (3);
             transpose (a, b, c, d);
             store4 (out + i, b + four (0.5f) * u * (c - a + u * (four (2.0f) * a - four (5.0f) * b + four (4.0f) * c - d + u * (four (3.0f) * (b - c) + d - a))));
+        }
+    }
+    /** What the two warps make of a cycle at a pitch. Memoryless ones only: bends of the phase and drive, in the order they stand. */
+    void warpCycle (const float* in, const Warp (&warp)[2], const float (&amount)[2], float hz, float* out) noexcept
+    {
+        alignas (16) float x[kPoints];
+        const float edge = juce::jmin (0.15f, hz * kEdgeSeconds);
+        for (int i = 0; i < kPoints; ++i) x[i] = (float) i * (1.0f / (float) kPoints);
+        for (int slot = 1; slot >= 0; --slot) if (amount[slot] > 0.0f) bendPhase (warp[slot], amount[slot], edge, x, 0);     // the second bends what the first has made
+        readAt (in, x, 0, out);
+        if ((startsOver (warp[0]) && amount[0] > 0.0f) || (startsOver (warp[1]) && amount[1] > 0.0f))
+        {
+            // before the cycle starts over, what is about to start comes in: the same bends a cycle earlier
+            const int first = (kPoints - juce::jmax (8, (int) (edge * (float) kPoints))) & ~3;
+            for (int i = first; i < kPoints; ++i) x[i] = (float) (i - kPoints) * (1.0f / (float) kPoints);
+            alignas (16) float early[kPoints];
+            bendEarly (warp, amount, edge, x, first);
+            readAt (in, x, first, early);
+            const float per = 1.0f / (float) (kPoints - first);
+            for (int i = first; i < kPoints; ++i) { const float t = (float) (i - first) * per; out[i] += t * t * (3.0f - 2.0f * t) * (early[i] - out[i]); }
         }
         for (int slot = 0; slot < 2; ++slot)
         {
@@ -178,14 +218,15 @@ namespace
             const Phase4 back1 = back (*cycle), back2 = back (*next);
             const float count[4] = { 0.0f, 1.0f, 2.0f, 3.0f };
             const Float4 ramp = load4 (count);
-            Float4 gl = four (left) + ramp * four (leftStep), gr = four (right) + ramp * four (rightStep), f = four (fade) + ramp * four (fadeStep);
-            const Float4 gl4 = four (4.0f * leftStep), gr4 = four (4.0f * rightStep), f4 = four (4.0f * fadeStep);
+            const float all = fading ? 1.0f : cycle->gain;
+            Float4 gl = four (all * left) + ramp * four (all * leftStep), gr = four (all * right) + ramp * four (all * rightStep), f = four (fade) + ramp * four (fadeStep);
+            const Float4 gl4 = four (4.0f * all * leftStep), gr4 = four (4.0f * all * rightStep), f4 = four (4.0f * fadeStep), gain1 = four (cycle->gain), gain2 = four (next->gain);
             for (int i = 0; i < n; i += 4)
             {
                 Phase4 q = p;
                 if constexpr (shifted) q = q + loadPhases (shift + i);
                 Float4 y = at (*cycle, q + back1);
-                if constexpr (fading) { y += (at (*next, q + back2) - y) * f; f += f4; }
+                if constexpr (fading) { y = y * gain1; y += (at (*next, q + back2) * gain2 - y) * f; f += f4; }
                 const Float4 yl = y * gl, yr = y * gr;
                 if (i + 4 <= n) { store4 (l + i, load4 (l + i) + yl); store4 (r + i, load4 (r + i) + yr); }
                 else for (int j = 0; i + j < n; ++j) { l[i + j] += lane (yl, j); r[i + j] += lane (yr, j); }
@@ -216,9 +257,10 @@ void WavetableVoice::prepare (double rate, Workbench& b)
 void WavetableVoice::start (const Chunk& c, const Wavetable&, const Unison& unison, Random& random) noexcept
 {
     std::array<float, kMaxUnison> cycles1 {};
+    const float late = c.drift > 0.0f ? kStartsApart * c.drift * random.swing() : 0.0f;
     for (int u = 0; u < kMaxUnison; ++u)
     {
-        cycles1[(size_t) u] = c.phase.to + c.fixed->randomPhase * random.unit();
+        cycles1[(size_t) u] = c.phase.to + late + c.fixed->randomPhase * random.unit();
         phase[(size_t) u] = toPhase (cycles1[(size_t) u]);
         step[(size_t) u] = c.hzTo / c.rate * unison.ratio (u, c.detune.to);
     }
@@ -233,34 +275,43 @@ void WavetableVoice::start (const Chunk& c, const Wavetable&, const Unison& unis
 
 void WavetableVoice::build (Cycle& c, const Wavetable& t, const CycleShape& s) noexcept
 {
-    alignas (16) float raw[kPoints + 8];
     float reference = 1.0f;
     if (! needsTransform (s))
     {
+        constexpr int kBeside = 2 * Rounding::kMostApart;
+        alignas (16) float around[kBeside + kPoints + kBeside];
+        float* const raw = around + kBeside;
         const float place = levelPlace (s.harmonics);
-        const float power = mix (t, s.position, (int) place, place - (float) (int) place, raw + 4, reference);
-        const float gain = juce::jmin (kMostGain, kSteady / juce::jmax (1.0e-6f, std::sqrt (power), 0.35f * reference));
-        for (int i = 0; i < 4; ++i) { raw[i] = raw[kPoints + i]; }
-        for (int i = 0; i < 4; ++i) raw[kPoints + 4 + i] = raw[4 + i];
-        const Float4 k0 = four (gain * kLift0), k1 = four (gain * kLift1), k2 = four (gain * kLift2);
+        mix (t, s.position, (int) place, place - (float) (int) place, raw, reference);
+        rounding.aim (s.hz);
+        const int d = rounding.apart;
+        std::copy (raw + kPoints - 2 * d, raw + kPoints, raw - 2 * d);
+        std::copy (raw, raw + 2 * d, raw + kPoints);
+        const Float4 k0 = four (rounding.middle), k1 = four (rounding.inner), k2 = four (rounding.outer);
         float* out = c.points.data();
-        for (int i = 0; i < kPoints; i += 4)
-        {
-            const float* p = raw + 4 + i;
-            store4 (out + i, k0 * load4 (p) + k1 * (load4 (p - 1) + load4 (p + 1)) + k2 * (load4 (p - 2) + load4 (p + 2)));
-        }
+        Power power;
+        for (int i = 0; i < kPoints; i += Power::kStep)
+            for (int j = 0; j < 4; ++j)
+            {
+                const float* p = raw + i + 4 * j;
+                const Float4 y = k0 * load4 (p) + k1 * (load4 (p - d) + load4 (p + d)) + k2 * (load4 (p - 2 * d) + load4 (p + 2 * d));
+                store4 (out + i + 4 * j, y);
+                power.add (j, y);
+            }
+        c.gain = juce::jmin (kMostGain, kSteady / juce::jmax (1.0e-6f, std::sqrt (power.total() / (float) kPoints), 0.35f * reference));
         for (int i = 0; i < 8; ++i) out[kPoints + i] = out[i];
         c.bits = 11;
         return;
     }
 
+    alignas (16) float raw[kPoints + 8];
     mix (t, s.position, 0, 0.0f, raw, reference);
     for (int i = 0; i < 8; ++i) raw[kPoints + i] = raw[i];
     alignas (kTransformAlign) float re[kPoints], im[kPoints];                    // large enough for the transform of 4096
     if (isWarped (s))
     {
         alignas (16) float bent[kPoints];
-        warpCycle (raw, s.warp, s.amount, bent);
+        warpCycle (raw, s.warp, s.amount, s.hz, bent);
         bench->small.forwardUnscaled (bent, re, im);
     }
     else bench->small.forwardUnscaled (raw, re, im);
@@ -274,7 +325,7 @@ void WavetableVoice::build (Cycle& c, const Wavetable& t, const CycleShape& s) n
     const float all = powerOf (re, im, 0, kHalf);
     alignas (16) float share[kHalf];
     for (int h = 0; h <= last; ++h) { const float x = juce::jlimit (0.0f, 1.0f, ((float) h - soft) * perHarmonic); share[h] = 1.0f - x * x * (3.0f - 2.0f * x); }
-    for (int h = 0; h <= last; ++h) { re[h] *= share[h]; im[h] *= share[h]; }
+    for (int h = 0; h <= last; ++h) { const float y = share[h] * topOf ((float) h * s.hz); re[h] *= y; im[h] *= y; }
     const float kept = powerOf (re, im, 0, last + 1);
     const float scale = bench->small.forwardScale() * 1.4142136f / (float) kPoints;               // sums of power -> rms
     const float rms = scale * std::sqrt (kept), full = scale * std::sqrt (all);
@@ -284,6 +335,7 @@ void WavetableVoice::build (Cycle& c, const Wavetable& t, const CycleShape& s) n
     std::fill (re + last + 1, re + size / 2, 0.0f);
     std::fill (im + last + 1, im + size / 2, 0.0f);
     fft.inverseUnscaled (re, im, c.points.data());
+    c.gain = 1.0f;
     for (int i = 0; i < 8; ++i) c.points[(size_t) (size + i)] = c.points[(size_t) i];
 }
 
@@ -295,13 +347,15 @@ void WavetableVoice::tick (const Chunk& c, const Wavetable& table, const Unison&
         if (bendsPhase (c.warp[k]) || drivesInside (c.warp, k)) { want.warp[k] = c.warp[k]; want.amount[k] = c.amount[k].at (t); }
     // The highest copy decides. With FM the place moves faster still; most of what that would fold back is left out, not all of it,
     // because upper harmonics also throw their sidebands down to where they belong.
-    const double fastest = (c.hzFrom + (c.hzTo - c.hzFrom) * (double) t) / c.rate * unison.ratio (unison.count - 1, c.detune.at (t));
+    const double hz = c.hzFrom + (c.hzTo - c.hzFrom) * (double) t, fastest = hz / c.rate * unison.highest (c.detune.at (t));
+    want.hz = (float) hz;
     slope = slopeSum / (float) tickLength;
     slopeSum = 0.0f;
     want.harmonics = juce::jlimit (1.02f, 8192.0f, (float) (0.5 / (fastest + juce::jmin (7.0 * fastest, 0.5 * (double) slope))));
 
     const bool transform = needsTransform (want);
     bool changed = fresh || transform != needsTransform (built) || std::abs (want.position - built.position) * (float) table.numFrames > 1.0e-3f;
+    changed = changed || std::abs (want.hz - built.hz) > 0.015f * built.hz;                      // 0.1 dB at the top
     for (int k = 0; k < 2; ++k) changed = changed || want.warp[k] != built.warp[k] || std::abs (want.amount[k] - built.amount[k]) > 1.0e-5f;
     if (! changed)
         changed = transform ? (juce::jmin (1100.0f, want.harmonics) < 0.98f * juce::jmin (1100.0f, built.harmonics) || juce::jmin (1100.0f, want.harmonics) > 1.06f * juce::jmin (1100.0f, built.harmonics))
@@ -403,17 +457,18 @@ void stsynth::drawCycle (const Wavetable& table, float position, Warp warp1, flo
     mix (table, position, 0, 0.0f, raw.data(), reference);
     for (int i = 0; i < 8; ++i) raw[(size_t) (kPoints + i)] = raw[(size_t) i];
     for (int i = 0; i < kPoints; ++i) before = juce::jmax (before, std::abs (raw[(size_t) i]));
-    warpCycle (raw.data(), warp, amount, bent.data());
+    warpCycle (raw.data(), warp, amount, kPictureHz, bent.data());
 
-    // no DC, and the cuts as they are for a low A: the picture does not know the key
+    // no DC, and the top and the cuts as they are for a low A: the picture does not know the key
     RealFft fft (11);
     fft.forward (bent.data(), re.data(), im.data());
     re[0] = im[0] = 0.0f;
+    for (int h = 1; h < kHalf; ++h) { const float g = topOf (kPictureHz * (float) h); re[(size_t) h] *= g; im[(size_t) h] *= g; }
     for (int k = 0; k < 2; ++k)
         if ((warp[k] == Warp::lowCut || warp[k] == Warp::highCut) && amount[k] > 0.0f)
             for (int h = 1; h < kHalf; ++h)
             {
-                const auto g = cutResponse (warp[k], amount[k], 110.0 * h);
+                const auto g = cutResponse (warp[k], amount[k], (double) kPictureHz * h);
                 const std::complex<double> x (re[(size_t) h], im[(size_t) h]), y = x * g;
                 re[(size_t) h] = (float) y.real();
                 im[(size_t) h] = (float) y.imag();
@@ -422,7 +477,7 @@ void stsynth::drawCycle (const Wavetable& table, float position, Warp warp1, flo
     for (int k = 0; k < 2; ++k)
         if (warp[k] == Warp::crush && amount[k] > 0.0f)
         {
-            const float steps = juce::jmax (2.0f, crushRate (amount[k]) / 110.0f), levels = crushLevels (amount[k]), wet = juce::jmin (1.0f, amount[k] * 20.0f);
+            const float steps = juce::jmax (2.0f, crushRate (amount[k]) / kPictureHz), levels = crushLevels (amount[k]), wet = juce::jmin (1.0f, amount[k] * 20.0f);
             const auto dry = bent;
             for (int i = 0; i < kPoints; ++i)
             {

@@ -31,6 +31,21 @@ void Unison::arrange (int copies) noexcept
     for (int u = 0; u < count; ++u) { place[(size_t) u] -= mean; widest = juce::jmax (widest, std::abs (place[(size_t) u])); }
     if (count > 1) for (int u = 0; u < count; ++u) place[(size_t) u] /= widest;
 }
+void Unison::stray (const Wander& wander, float drift, float detune) noexcept
+{
+    const float amount = drift * (2.0f - drift), outer = 100.0f * detune * detune;      // most of it is there early on; cents
+    if (count < 2 || amount * outer <= 0.0f) { if (strays > 0.0f) still(); return; }
+    const float reach = amount * 10.0f * outer / (outer + 8.0f) * (1.0f / 1200.0f), loud = 0.12f * amount, aside = 0.25f * amount;
+    strays = 0.4f * reach;
+    for (int u = 0; u < count; ++u)
+    {
+        const auto k = (size_t) u;
+        const float level = 1.0f + loud * wander.at (Wander::level, u), side = aside * wander.at (Wander::side, u);
+        strayed[k] = reach * wander.at (Wander::pitch, u);
+        strayLeft[k] = level * (1.0f - side);
+        strayRight[k] = level * (1.0f + side);
+    }
+}
 void Unison::weigh (float blend, float* gl, float* gr) const noexcept
 {
     if (count == 1) { gl[0] = gr[0] = 1.0f; return; }
@@ -40,8 +55,8 @@ void Unison::weigh (float blend, float* gl, float* gr) const noexcept
     {
         const size_t k = (size_t) u;
         const float g = centre[k] ? middle : sides;
-        gl[u] = g * panLeft[k];
-        gr[u] = g * panRight[k];
+        gl[u] = g * panLeft[k] * strayLeft[k];
+        gr[u] = g * panRight[k] * strayRight[k];
         pl += gl[u] * gl[u];
         pr += gr[u] * gr[u];
     }
@@ -60,7 +75,40 @@ float Unison::spread (float detune, const float* gains) const noexcept
         square += w * x * x;
     }
     mean /= power;
-    return std::sqrt (juce::jmax (0.0f, square / power - mean * mean)) * detune * detune * 0.05776227f;     // ln 2 / 12
+    return std::sqrt (juce::jmax (0.0f, square / power - mean * mean)) * detune * detune * 0.05776227f + 0.6931472f * strays;     // ln 2 / 12
+}
+
+float Wander::Walk::value() const noexcept
+{
+    const float u = 1.0f - t, t2 = t * t, t3 = t2 * t;              // a cubic B-spline: no corners, and it never rests on a point
+    return (u * u * u * points[0] + (3.0f * t3 - 6.0f * t2 + 4.0f) * points[1] + (3.0f * (t + t2 - t3) + 1.0f) * points[2] + t3 * points[3]) * (1.0f / 6.0f);
+}
+void Wander::step (Walk& w) noexcept
+{
+    w.t += w.pace;
+    if (w.t >= 1.0f)
+    {
+        w.t -= 1.0f;
+        std::copy (w.points.begin() + 1, w.points.end(), w.points.begin());
+        w.points[3] = random.swing();
+        w.pace = 0.005f * (1.0f + 2.0f * random.unit());
+    }
+    w.from = w.to;
+    w.to = w.value();
+}
+void Wander::advance (int n, int copies) noexcept
+{
+    for (; begun < copies; ++begun)
+        for (auto& w : walks[(size_t) begun])
+        {
+            for (auto& p : w.points) p = random.swing();
+            w.t = random.unit();
+            w.pace = 0.005f * (1.0f + 2.0f * random.unit());
+            w.to = w.value();
+            step (w);
+        }
+    for (done += n; done >= every; done -= every)
+        for (int u = 0; u < copies; ++u) for (auto& w : walks[(size_t) u]) step (w);
 }
 
 void InStep::begin (const float* phases, const float* gains, int count) noexcept
@@ -109,6 +157,28 @@ void sinesOf (const float* cycles, float* sine, float* cosine, int count) noexce
         sine[i] = sign * x * (3.1415927f + z * (-5.1677128f + z * (2.5501640f + z * (-0.5992645f + z * (0.0821459f - z * 0.0073704f)))));
         cosine[i] = sign * (1.0f + z * (-4.9348022f + z * (4.0587121f + z * (-1.3352628f + z * (0.2353306f - z * (0.0258069f - z * 0.0019296f))))));
     }
+}
+
+void Rounding::aim (float f) noexcept
+{
+    if (juce::exactlyEqual (f, hz)) return;
+    hz = f;
+    const float rate = f * (float) Wavetable::kSize;                // of the points
+    apart = juce::jlimit (1, kMostApart, (int) (rate / 64000.0f));
+    // a parabola over the cosine that is right at three frequencies
+    constexpr float at[3] = { 4000.0f, 13000.0f, 20000.0f };
+    float x[3], y[3];
+    for (int k = 0; k < 3; ++k)
+    {
+        const float place = juce::jmin (at[k], (0.13f + 0.05f * (float) k) * rate);
+        x[k] = (float) quickSine (0.25 + (double) (place * (float) apart / rate));
+        y[k] = topOf (place) * lift (place / rate);
+    }
+    const float a = (y[1] - y[0]) / (x[1] - x[0]), b = ((y[2] - y[1]) / (x[2] - x[1]) - a) / (x[2] - x[0]);
+    const float linear = a - b * (x[0] + x[1]), constant = y[0] - a * x[0] + b * x[0] * x[1];
+    outer = 0.25f * b;
+    inner = 0.5f * linear;
+    middle = constant + 0.5f * b;
 }
 
 const analog::Curve& driveCurve() noexcept
@@ -389,6 +459,7 @@ struct SourceVoice::Impl
     Kind kind;
     Ends ends;
     Unison unison;
+    Wander wander;
     Random random;
     Chunk chunk;
     WavetableVoice wavetable;
@@ -421,6 +492,7 @@ struct SourceVoice::Impl
         auto& c = chunk;
         auto to = [jump] (Span& s, float v, float hi = 1.0f) { v = v >= 0.0f ? juce::jmin (hi, v) : 0.0f; if (jump) s.jumpTo (v); else s.glideTo (v); };
         c.rate = rate;
+        c.drift = b.drift > 0.0f ? juce::jmin (1.0f, b.drift) : 0.0f;
         c.fixed = b.fixed;
         c.hzFrom = c.hzTo;
         c.hzTo = hzOf (b);
@@ -435,6 +507,12 @@ struct SourceVoice::Impl
         to (c.amount[1], b.warp2);
         c.warp[0] = b.fixed->warp1;
         c.warp[1] = b.fixed->warp2;
+    }
+    /** The copies go on wandering, n samples. */
+    void roam (int n) noexcept
+    {
+        if (chunk.drift > 0.0f && kind.unison > 1) wander.advance (n, kind.unison);
+        unison.stray (wander, chunk.drift, chunk.detune.to);
     }
     void startGenerator() noexcept
     {
@@ -482,6 +560,7 @@ void SourceVoice::prepare (double r, std::shared_ptr<source::Workbench> bench)
     s.granular.prepare (s.rate);
     s.sample.prepare (s.rate);
     s.changeover.prepare (s.rate);
+    s.wander.prepare (s.rate);
     for (auto& w : s.outside) w.reset();
     s.started = false;
 }
@@ -496,6 +575,8 @@ void SourceVoice::start (const SourceBlock& b, std::uint32_t seed, bool legato) 
     s.ends = Impl::endsOf (b);
     s.unison.arrange (s.kind.unison);
     s.aim (b, true);
+    s.wander.start (seed ^ 0x6c8e9cf5u);
+    s.roam (0);
     s.chunk.n = 0;
     s.chunk.shift = nullptr;
     s.changeover.clear();
@@ -524,6 +605,7 @@ void SourceVoice::render (const SourceBlock& b, float* l, float* r, int n) noexc
     c.n = n;
     s.aim (b, false);
     s.follow (b);
+    s.roam (n);
     if (s.kind.content == nullptr)
     {
         std::fill (l, l + n, 0.0f);
@@ -612,10 +694,11 @@ namespace
             return 0.43506f * ((x < 0.5f ? 2.0f * x : 2.0f * x - 2.0f) - 2.0f * errorsAt<stepError> (x, 0.5f, d));
         return 0.25119f * ((x < 0.5f ? 1.0f : -1.0f) + 2.0f * (errorsAt<stepError> (x, 0.0f, d) - errorsAt<stepError> (x, 0.5f, d)));
     }
-    void drawSub (SubShape s, const double* at, const double* by, float* y, int n) noexcept
+    /** `wide`: how much wider than four samples the edges are. */
+    void drawSub (SubShape s, const double* at, const double* by, float wide, float* y, int n) noexcept
     {
         if (s == SubShape::sine) for (int i = 0; i < n; ++i) y[i] = 0.35523f * (float) quickSine (at[i]);
-        else                     for (int i = 0; i < n; ++i) y[i] = drawEdged (s, (float) at[i], juce::jmax (1.0e-7f, (float) by[i]));
+        else                     for (int i = 0; i < n; ++i) y[i] = drawEdged (s, (float) at[i], juce::jmax (1.0e-7f, wide * (float) by[i]));
     }
 }
 
@@ -638,11 +721,12 @@ void SubVoice::render (SubShape shape, double hz, float* m, int n) noexcept
         p -= std::floor (p);
     }
     phase = p;
-    drawSub (lastShape, at, by, m, n);
+    const float wide = juce::jmax (1.0f, (float) rate * 1.8e-5f);       // edges of 72 microseconds: about what topOf() leaves of the other sources
+    drawSub (lastShape, at, by, wide, m, n);
     if (faded < kFade)
     {
         float old[kMaxChunk];
-        drawSub (before, at, by, old, n);
+        drawSub (before, at, by, wide, old, n);
         for (int i = 0; i < n && faded < kFade; ++i)
         {
             const float t = (float) ++faded / (float) kFade;

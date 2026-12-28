@@ -1,5 +1,6 @@
 #include "Harness.h"
 #include "Library.h"
+#include "dsp/SourceParts.h"
 #include <st_shell/testing/st_test_app.h>
 #include <thread>
 
@@ -217,6 +218,61 @@ static test::Suite factorySamples ("content: factory samples", []
         }
     }
     test::check (slowest < 250.0, "the slowest sample takes " + juce::String (slowest, 0) + " ms");
+});
+
+static test::Suite factoryTop ("content: nothing that is built in hisses", []
+{
+    // 6..16 kHz against 200 Hz..3 kHz, played at the A below middle C as the oscillators do it. Half of a sound may open up, not all of it.
+    constexpr double hz = 220.0;
+    auto against = [] (const std::function<double (double)>& power, double step)
+    {
+        double high = 1.0e-20, low = 1.0e-20;
+        for (double f = step; f < 16000.0; f += step) (f >= 6000.0 ? high : low) += f >= 6000.0 || (f >= 200.0 && f <= 3000.0) ? power (f) : 0.0;
+        return 10.0 * std::log10 (high / low);
+    };
+    auto middle = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); return v[v.size() / 2]; };
+    double table = -200.0, spectrum = -200.0, recording = -200.0;
+    for (auto& name : factory::tableNames())
+    {
+        const auto t = factory::table (name);
+        std::vector<double> all;
+        for (int f = 0; f < t->numFrames; ++f)
+        {
+            const auto h = harmonicsOf (t->cycle (f, 0), 80);
+            all.push_back (against ([&] (double at) { return juce::square (std::pow (10.0, 0.05 * h[(size_t) std::lround (at / hz) - 1]) * source::topOf ((float) at)); }, hz));
+        }
+        const double x = middle (all);
+        table = juce::jmax (table, x);
+        test::check (x < -18.0, name + ": " + juce::String (x, 1) + " dB");
+    }
+    for (auto& name : factory::spectrumNames())
+    {
+        const auto s = factory::spectrum (name);
+        std::vector<double> all;
+        for (int f = 0; f < s->numFrames; ++f) all.push_back (against ([&] (double at) { return juce::square ((double) s->frame (f)[(size_t) std::lround (at / hz) - 1] * source::topOf ((float) at)); }, hz));
+        const double x = middle (all);
+        spectrum = juce::jmax (spectrum, x);
+        test::check (x < -15.0, name + ": " + juce::String (x, 1) + " dB");
+    }
+    constexpr int size = 4096;
+    st::dsp::RealFft fft (12);
+    for (auto& name : factory::sampleNames())
+    {
+        const auto s = factory::sample (name);
+        std::vector<float> x ((size_t) size), re ((size_t) size / 2), im (re.size());
+        std::vector<double> power (re.size(), 0.0);
+        for (int from = 0; from + size <= s->length(); from += size / 2)
+            for (int c = 0; c < 2; ++c)
+            {
+                for (int i = 0; i < size; ++i) x[(size_t) i] = s->audio.getSample (c, from + i) * (float) (0.5 - 0.5 * std::cos (kTau * i / size));
+                fft.forward (x.data(), re.data(), im.data());
+                for (size_t k = 1; k < re.size(); ++k) power[k] += (double) re[k] * re[k] + (double) im[k] * im[k];
+            }
+        const double step = s->sampleRate / size, y = against ([&] (double at) { return power[(size_t) std::lround (at / step)]; }, step);
+        recording = juce::jmax (recording, y);
+        test::check (y < -14.0, name + ": " + juce::String (y, 1) + " dB");
+    }
+    std::cout << "  the brightest table " << juce::String (table, 1) << " dB, spectrum " << juce::String (spectrum, 1) << ", recording " << juce::String (recording, 1) << std::endl;
 });
 
 static test::Suite factoryThreads ("content: many ask at once", []

@@ -24,6 +24,7 @@ namespace
             auto tone = std::make_shared<SampleData>();
             tone->audio.setSize (1, 24000);
             for (int i = 0; i < 24000; ++i) tone->audio.setSample (0, i, 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 261.6256 * i / 48000.0) * (i > 23000 ? (float) (24000 - i) / 1000.0f : 1.0f));
+            tone->period = 48000.0 / 261.6256;
             const auto table = Wavetable::build ("test", cycles);
             const auto spectrum = factory::spectrum (factory::spectrumNames()[0]);
             for (auto& s : c.sources) { s.table = table; s.spectrum = spectrum; s.sample = tone; }
@@ -291,6 +292,53 @@ static test::Suite engineClicks ("engine: no clicks when notes begin, end or are
         }
 });
 
+static test::Suite engineDrift ("engine: with drift no two notes are alike, without it all are", []
+{
+    struct Note { double cents = 0.0, start = 0.0; float fall = 0.0f, dark = 0.0f; };
+    auto notes = [] (float drift)
+    {
+        // the same key again and again: pitch, phase of the first cycles, how far a decay has come after a while, and what a filter leaves
+        std::vector<Note> all;
+        Rig r;
+        r.s.voice.drift = drift;
+        r.s.filters[0].on = true;
+        r.s.filters[0].type = FilterType::low12;
+        r.s.sources[0].route = Route::filter1;
+        knob (r.s, target::filter (0, target::cutoff), 1200.0f);
+        knob (r.s, target::filter (0, target::reso), 0.0f);
+        knob (r.s, target::env (0, target::attack), 0.0f);
+        knob (r.s, target::env (0, target::decay), 400.0f);
+        knob (r.s, target::env (0, target::sustain), 0.0f);
+        const double hz = noteHz (81);
+        for (int i = 0; i < 12; ++i)
+        {
+            const auto from = r.left.size();
+            r.on (i * 1.0, 81);
+            r.off (i * 1.0 + 0.9, 81);
+            r.play (1.0);
+            std::complex<double> early;
+            for (size_t k = 0; k < 960; ++k) early += (double) r.left[from + 240 + k] * std::polar (1.0, -juce::MathConstants<double>::twoPi * hz * (double) (240 + k) / r.fs);
+            Note n;
+            n.cents = cents (pitchOf (r.left, hz, r.fs, from + 2400, 7200), hz);
+            n.start = std::arg (early) / juce::MathConstants<double>::twoPi;
+            n.dark = test::rmsDb (r.left, from + 240, from + 1200);
+            n.fall = test::rmsDb (r.left, from + 9600, from + 12000) - n.dark;
+            all.push_back (n);
+        }
+        return all;
+    };
+    auto apart = [] (const std::vector<Note>& all, auto what) { double lo = 1.0e9, hi = -1.0e9; for (auto& n : all) { lo = juce::jmin (lo, (double) what (n)); hi = juce::jmax (hi, (double) what (n)); } return hi - lo; };
+    auto show = [&] (const std::vector<Note>& all)
+    {
+        return std::array<double, 4> { apart (all, [] (auto& n) { return n.cents; }), apart (all, [] (auto& n) { return n.start; }), apart (all, [] (auto& n) { return n.fall; }), apart (all, [] (auto& n) { return n.dark; }) };
+    };
+    const auto exact = show (notes (0.0f)), some = show (notes (0.3f)), much = show (notes (1.0f));
+    for (auto& x : { some, much }) std::cout << "  twelve notes differ by " << juce::String (x[0], 2) << " cents, " << juce::String (x[1], 3) << " cycles at the start, " << juce::String (x[2], 2) << " dB of a decay, " << juce::String (x[3], 2) << " dB behind a filter" << std::endl;
+    test::check (exact[0] < 0.02 && exact[1] < 0.001 && exact[2] < 0.02 && exact[3] < 0.02, "without drift every note is the same: " + juce::String (exact[0], 3) + " cents, " + juce::String (exact[1], 4) + " cycles, " + juce::String (exact[2], 3) + " dB, " + juce::String (exact[3], 3) + " dB");
+    test::check (some[0] > 0.8 && some[0] < 6.0 && some[1] > 0.01 && some[1] < 0.1 && some[2] > 0.1 && some[2] < 3.5 && some[3] > 0.03 && some[3] < 1.0, "a little with some");
+    test::check (much[0] > some[0] && much[0] < 20.0 && much[1] < 0.25 && much[2] > some[2] && much[2] < 11.0 && much[3] > some[3] && much[3] < 3.0, "more with much, but still the same key");
+});
+
 static test::Suite engineVoices ("engine: polyphony, stealing and the end of voices", []
 {
     Rig r;
@@ -407,7 +455,7 @@ static test::Suite engineOffKeys ("engine: a source that does not follow the key
         change (r);
         r.play (0.4);
         const double expected = noteHz (note, tuning), found = pitchOf (r.left, expected, r.fs, r.at (0.06), r.at (0.12));
-        const double most = type == SourceType::granular ? 30.0 : type == SourceType::spectral ? 2.0 : 0.5;     // cents: how well 0.12 s of it can be measured; grains come with phases of their own
+        const double most = type == SourceType::granular ? 3.0 : type == SourceType::spectral ? 2.0 : 0.5;      // cents: how well 0.12 s of it can be measured; a grain keeps the pitch of its own
         test::check (std::abs (cents (found, expected)) < most, juce::String (std::array { "table", "spectrum", "grains", "recording" }[(size_t) type]) + ", " + what + ": " + str (found, 3) + " Hz instead of " + str (expected, 3));
     };
     for (auto type : { SourceType::wavetable, SourceType::spectral, SourceType::granular, SourceType::sample })

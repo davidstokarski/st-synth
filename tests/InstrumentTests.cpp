@@ -467,9 +467,9 @@ static test::Suite changesPlaying ("instrument: changing anything while it plays
     look ("the blend map", sine, [] (Player& r) { r.set (ids::source (1, "on"), 1.0f); r.set (ids::blend ("on"), 1.0f); });
     look ("from Init to the second preset", [] (Player&) {}, [] (Player& r) { r.p.presets.loadPreset (1); });
     look ("and back", [] (Player& r) { r.p.presets.loadPreset (1); }, [] (Player& r) { r.p.presets.loadPreset (0); });
-    // The grains' place is there before: knobs glide for a block, and on its way from 0 to 50 % this one would pass the noise of the first bow,
-    // which is as loud as any other place. That is a sound of its own, not a click.
-    look ("a session", [&] (Player& r) { dark (r); r.set (ids::source (2, "pos"), 50.0f); }, [] (Player& r)
+    // The grains' place and the second filter's cutoff are there before: knobs glide for a block, and on their way the one would pass the noise of
+    // the first bow, which is as loud as any other place, and the other would let the top of the new spectrum through. Sounds of their own, no clicks.
+    look ("a session", [&] (Player& r) { dark (r); r.set (ids::source (2, "pos"), 50.0f); r.set (ids::filter (1, "cutoff"), 900.0f); r.set (ids::filter (1, "type"), (float) (int) FilterType::ladder); }, [] (Player& r)
     {
         test::InitSynth other;
         rich (other);

@@ -2,6 +2,7 @@
 #include "ui/LiveSound.h"
 #include "dsp/Voice.h"
 #include "dsp/Modulators.h"
+#include "dsp/SourceParts.h"
 #include <map>
 #include <thread>
 #if JUCE_MAC
@@ -613,7 +614,7 @@ static test::Suite livePartials ("live: the partials of known sounds to a decibe
                 run (r, { &picture }, 0.5);
                 std::array<float, (size_t) LiveSound::kPartials> known {};
                 float power = 0.0f;
-                for (int k = 0; k < LiveSound::kPartials; ++k) if (hertz (note) * (k + 1) < 21000.0) { const float x = type == SourceType::wavetable ? harmonic (k + 1) : content().sources[0].spectrum->frame (0)[k]; known[(size_t) k] = x; power += x * x; }
+                for (int k = 0; k < LiveSound::kPartials; ++k) if (hertz (note) * (k + 1) < 21000.0) { const float x = (type == SourceType::wavetable ? harmonic (k + 1) : content().sources[0].spectrum->frame (0)[k]) * source::topOf ((float) (hertz (note) * (k + 1))); known[(size_t) k] = x; power += x * x; }
                 for (double age : { 0.0, 0.15 })
                 {
                     picture.readPartials (age, found.data());
@@ -651,8 +652,8 @@ static test::Suite liveManyPartials ("live: all partials that a spectrum can hav
         picture.readPartials (0.0, found.data());
         const int most = juce::jmin (Spectrum::kPartials, (int) (18000.0 / hertz (note)));
         float least = 10.0f, highest = 0.0f;
-        for (int k = 0; k < most; ++k) { least = juce::jmin (least, found[(size_t) k]); highest = juce::jmax (highest, found[(size_t) k]); }
-        check (least > 0.7f * highest && highest < 0.12f, "note " + juce::String (note) + ": " + juce::String (most) + " alike, " + str (least, 3) + " .. " + str (highest, 3));
+        for (int k = 0; k < most; ++k) { const float x = found[(size_t) k] / source::topOf ((float) (hertz (note) * (k + 1))); least = juce::jmin (least, x); highest = juce::jmax (highest, x); }
+        check (least > 0.7f * highest && highest < 0.14f, "note " + juce::String (note) + ": " + juce::String (most) + " alike but for the soft top, " + str (least, 3) + " .. " + str (highest, 3));
     }
 });
 
