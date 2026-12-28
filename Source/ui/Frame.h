@@ -121,7 +121,7 @@ private:
     void press (int note, float velocity);
 };
 
-/** Voices, mode, glide, bend, tuning, oversampling at the left; what is playing, processor load and output at the right. */
+/** Voices, mode, glide, bend, tuning, warmth, oversampling at the left; what is playing, processor load and output at the right. */
 class Footer : public juce::Component
 {
 public:

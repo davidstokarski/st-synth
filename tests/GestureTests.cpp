@@ -716,7 +716,96 @@ static test::Suite footerTips ("Gestures: the footer explains its words", []
     int n = 0;
     for (auto* c : w.all<Footer>().front()->getChildren())
         if (auto* tip = dynamic_cast<juce::TooltipClient*> (c)) { ++n; check (tip->getTooltip().isNotEmpty(), c->getTitle() + " says what it is"); }
-    check (n == 7, juce::String (n) + " fields");
+    check (n == 8, juce::String (n) + " fields");
+});
+
+static test::Suite footerRoom ("Gestures: the footer has room for its longest words", []
+{
+    Win w;
+    auto& footer = *w.all<Footer>().front();
+    for (auto [id, v] : { std::pair ("v_voices", 16.0f), { "v_mode", 1.0f }, { "v_glide", 1999.0f }, { "v_bend", 24.0f }, { "v_tuning", 444.4f }, { "v_warmth", 100.0f }, { "v_quality", 2.0f } }) test::set (w.p, id, v);
+    test::set (w.p, ids::outGain, -47.9f);
+    w.settle();
+    w.p.engine.feedback.numSounding = 16;
+    footer.tick (1.0);
+    std::vector<juce::Rectangle<int>> fields;
+    for (auto* c : footer.getChildren()) fields.push_back (c->getBounds());
+    std::sort (fields.begin(), fields.end(), [] (auto& a, auto& b) { return a.getX() < b.getX(); });
+    juce::StringArray places;
+    bool free = true;
+    for (size_t i = 0; i < fields.size(); ++i) { places.add (fields[i].toString()); free = free && (i == 0 || fields[i].getX() >= fields[i - 1].getRight() + 12); }
+    check (free, "no field touches the next: " + places.joinIntoString (" | "));
+    // what is only read stands between the last two; the processor's load may take two figures more than now
+    const auto image = pictureOf (footer);
+    const int from = fields[fields.size() - 2].getRight();
+    int first = from;
+    auto lit = [&] (int x) { for (int y = 28; y < 68; ++y) if (image.getPixelAt (x, y).getBrightness() > 0.4f) return true; return false; };
+    while (first < fields.back().getX() && ! lit (2 * first)) ++first;
+    check (first - from > 60, juce::String (first - from) + " px between the fields and what is only read");
+});
+
+static test::Suite warmth ("Gestures: warmth in the footer", []
+{
+    Win w;
+    auto& field = w.controlOf ("v_warmth");
+    auto& tuning = w.controlOf ("v_tuning");
+    auto& quality = w.controlOf ("v_quality");
+    check (tuning.getX() < field.getX() && field.getX() < quality.getX(), "between tuning and oversampling");
+    check (tipOf (field) == "Softens the highs and adds body to the whole sound", tipOf (field));
+    check (field.getTitle() == "Warmth", "a screen reader says " + field.getTitle());
+    test::set (w.p, "v_warmth", 40.0f);
+    w.settle();
+    w.forget();
+    const auto from = middle (field);
+    field.mouseDown (at (field, from, from));
+    for (int i = 1; i <= 4; ++i) field.mouseDrag (at (field, from.translated (0.0f, -10.0f * (float) i), from));
+    field.mouseUp (at (field, from.translated (0.0f, -40.0f), from));
+    w.settle();
+    check (std::abs (test::get (w.p, "v_warmth") - 60.0f) < 0.6f, "40 px up are 20 %: " + juce::String (test::get (w.p, "v_warmth")));
+    check (w.steps() == 1 && w.p.undoManager.getUndoDescription().startsWith ("Warmth"), "one step: " + w.p.undoManager.getUndoDescription());
+    w.p.undoLastStep();
+    w.settle();
+    check (std::abs (test::get (w.p, "v_warmth") - 40.0f) < 0.1f, "and back");
+    doubleClick (field, middle (field));
+    auto* entry = st::testing::openField (field);
+    check (entry != nullptr, "a double click opens a field");
+    if (entry != nullptr) { entry->setText ("72", false); if (entry->onReturnKey) entry->onReturnKey(); }
+    w.settle();
+    check (std::abs (test::get (w.p, "v_warmth") - 72.0f) < 0.1f, "to type in: " + juce::String (test::get (w.p, "v_warmth")));
+    click (field, middle (field), command);
+    check (std::abs (test::get (w.p, "v_warmth") - 35.0f) < 0.1f, "Cmd-click resets");
+});
+
+static test::Suite typeMenus ("Gestures: the types of the effects in their menus", []
+{
+    Win w;
+    for (auto f : { Fx::drive, Fx::chorus, Fx::delay, Fx::reverb })
+    {
+        const auto id = ids::fx (f, "type");
+        const auto names = w.p.param (id).getAllValueStrings();
+        w.ed->showEffect (f, w.find ("fxTile" + juce::String ((int) f)));
+        w.settle();
+        auto& menu = w.find ("fxType");
+        for (int t = names.size(); --t >= 0;)
+        {
+            if (w.p.getChoice (id) == t) continue;
+            w.forget();
+            pick = names[t];
+            click (menu, middle (menu));
+            w.settle();
+            pick = {};
+            check (offered == names, "offered: " + offered.joinIntoString (", "));
+            check (w.p.getChoice (id) == t && w.steps() == 1 && w.p.undoManager.getUndoDescription().startsWith (fxNames()[(int) f] + " Type") && w.p.undoManager.getUndoDescription().contains (names[t]), "chosen, one step: " + w.p.undoManager.getUndoDescription());
+        }
+        w.ed->closePopover();
+        w.settle();
+    }
+    // Duck is modulated like the others and can be found in the table
+    w.ed->showMatrix();
+    w.settle();
+    click (w.find ("route1"), { 300.0f, 12.0f });
+    w.settle();
+    check (offered.contains ("Effects/Delay/Duck") && offered.contains ("Effects/Reverb/Duck"), "targets: " + offered.joinIntoString (", "));
 });
 
 static test::Suite restingRoutes ("Gestures: the matrix says which routes nobody hears", []

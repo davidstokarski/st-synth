@@ -23,13 +23,15 @@ const Span& spanOf (Fx f) { return spans[(size_t) f]; }
 int targetOf (Fx f, int k) { return target::fx ((target::FxT) (spanOf (f).first + k)); }
 juce::String nameOf (Fx f) { static const auto names = fxNames(); return names[(int) f]; }
 juce::String popoverKey (Fx f) { return "fx" + juce::String ((int) f); }
+bool hasTypes (Fx f) { return f == Fx::drive || f == Fx::chorus || f == Fx::delay || f == Fx::reverb; }
 juce::Colour lineColour (bool on) { return on ? ivory() : dim().withAlpha (0.74f); }
 
 /** What the picture of an effect shows. Compared to know whether it has to be drawn again. */
 struct Scene
 {
     bool on = false, lively = false;            // lively: its waves are moving
-    int kind = 0;                               // type of drive or reverb; division of the delay, -1 = free time
+    int type = 0;                               // DriveType, ChorusType, DelayType or ReverbType
+    int division = -1;                          // of the delay; -1 = free time
     std::array<float, numValues> v {};          // plain units, in the order of target::FxT
     std::array<float, 2> moving {};             // where its waves are (0..1 of a turn); reduction of the compressor (dB, above 0)
     int apartMs = 0;                            // delay: from one echo to the next, at the song's tempo
@@ -42,8 +44,8 @@ public:
     SceneReader (StSynthProcessor& p, Fx f) : proc (p), fx (f), on (&p.param (ids::fx (f, "on")))
     {
         for (int k = 0; k < spanOf (f).count; ++k) values[(size_t) k] = &p.param (target::id (targetOf (f, k)));
-        if (f == Fx::drive || f == Fx::reverb) kind = &p.param (ids::fx (f, "type"));
-        if (f == Fx::delay) { kind = &p.param (ids::fx (f, "div")); sync = &p.param (ids::fx (f, "sync")); }
+        if (hasTypes (f)) type = &p.param (ids::fx (f, "type"));
+        if (f == Fx::delay) { division = &p.param (ids::fx (f, "div")); sync = &p.param (ids::fx (f, "sync")); }
     }
     Scene read (double dt)
     {
@@ -51,8 +53,8 @@ public:
         Scene s;
         const bool playing = heard.newest.load (std::memory_order_relaxed) >= 0;
         s.on = on->getValue() >= 0.5f;
-        s.kind = kind != nullptr ? juce::roundToInt (kind->convertFrom0to1 (kind->getValue())) : 0;
-        if (sync != nullptr && sync->getValue() < 0.5f) s.kind = -1;
+        if (type != nullptr) s.type = juce::roundToInt (type->convertFrom0to1 (type->getValue()));
+        if (sync != nullptr && sync->getValue() >= 0.5f) s.division = juce::roundToInt (division->convertFrom0to1 (division->getValue()));
         for (int k = 0; k < spanOf (fx).count; ++k)
         {
             const float n = playing ? heard.values[(size_t) targetOf (fx, k)].load (std::memory_order_relaxed) : values[(size_t) k]->getValue();
@@ -67,9 +69,9 @@ public:
         }
         if (fx == Fx::delay)
         {
-            const double bpm = proc.getTempo(), beats = divisionBeats (s.kind), seconds = fx::delaySeconds (s.kind >= 0, beats, bpm, (double) s.v[0]);
+            const double bpm = proc.getTempo(), beats = divisionBeats (s.division), seconds = fx::delaySeconds (s.division >= 0, beats, bpm, (double) s.v[0]);
             s.apartMs = juce::roundToInt (1000.0 * seconds);
-            if (s.kind >= 0 && seconds < 0.99 * beats * 60.0 / bpm) s.tooLongAt = juce::roundToInt (10.0 * bpm);
+            if (s.division >= 0 && seconds < 0.99 * beats * 60.0 / bpm) s.tooLongAt = juce::roundToInt (10.0 * bpm);
         }
         // in steps of a twentieth of a dB: finer than the picture can show
         if (fx == Fx::comp && s.on) s.moving[1] = 0.05f * std::round (20.0f * juce::jmax (0.0f, -proc.engine.getCompGainDb()));
@@ -79,7 +81,8 @@ private:
     StSynthProcessor& proc;
     const Fx fx;
     juce::RangedAudioParameter* on;
-    juce::RangedAudioParameter* kind = nullptr;
+    juce::RangedAudioParameter* type = nullptr;
+    juce::RangedAudioParameter* division = nullptr;
     juce::RangedAudioParameter* sync = nullptr;
     std::array<juce::RangedAudioParameter*, numValues> values {};
     double turn = 0.0;
@@ -102,7 +105,7 @@ template <typename Y> juce::Path plot (float x0, float x1, int steps, Y&& y)
 /** A tone as the chosen curve leaves it, over two paler ones that were driven less. */
 void drawDriven (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, float u)
 {
-    const auto type = (DriveType) s.kind;
+    const auto type = (DriveType) s.type;
     const float amount = s.v[0] * 0.01f, middle = r.getCentreY(), height = r.getHeight() * 0.33f, left = r.getX() + 7.0f * u, right = r.getRight() - 7.0f * u;
     const float cycles = juce::jmax (2.0f, (right - left) / (24.0f * u)), c = juce::MathConstants<float>::twoPi * cycles;
     const int steps = juce::roundToInt (juce::jmin (260.0f, 36.0f * cycles));
@@ -120,7 +123,7 @@ void drawDriven (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, fl
 /** The curve itself: what goes in from left to right, what comes out upwards. */
 void drawTransfer (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s)
 {
-    const auto type = (DriveType) s.kind;
+    const auto type = (DriveType) s.type;
     const float amount = s.v[0] * 0.01f, mix = s.v[2] * 0.01f;
     st::paint::fadedLine (g, { r.getCentreX(), r.getY() + 4.0f }, { r.getCentreX(), r.getBottom() - 4.0f }, juce::Colours::white.withAlpha (0.12f));
     st::paint::fadedLine (g, { r.getX() + 4.0f, r.getCentreY() }, { r.getRight() - 4.0f, r.getCentreY() }, juce::Colours::white.withAlpha (0.12f));
@@ -134,26 +137,58 @@ void drawTransfer (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s)
     g.setColour (lineColour (s.on));
     stroke (g, plot (x0, x1, 200, [&] (float t) { return y (2.0f * t - 1.0f, mix); }), 1.8f);
 }
-/** The dry sound and its copies: as many as are mixed in, as far apart as they are bent. */
+/** The dry sound and its copies. Ensemble: as many as are mixed in, as far apart as they are bent. Dimension: a still wave between pairs
+    that lie above and below it like the edges of a thick pane. Vintage: two soft copies, one coming while the other goes. */
 void drawChorus (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, float u)
 {
+    const auto type = (ChorusType) s.type;
     const float depth = s.v[1] * 0.01f, delay = s.v[2], mix = s.v[3] * 0.01f, turn = s.moving[0];
-    const int waves = 1 + juce::roundToInt (juce::jmax (mix > 0.0f ? 1.0f : 0.0f, mix * 6.0f));
     const float left = r.getX() + 7.0f * u, right = r.getRight() - 7.0f * u, middle = r.getCentreY(), height = r.getHeight() * 0.27f;
     const float cycles = juce::jmax (1.0f, 0.5f * (right - left) / (40.0f * u)), c = juce::MathConstants<float>::twoPi * cycles;
+    const float thin = 0.9f * juce::jmin (1.4f, u), full = 1.5f * juce::jmin (1.4f, u);
     const auto colour = lineColour (s.on);
+    auto wave = [&] (float tall, float lift, float late) { return plot (left, right, juce::roundToInt (32.0f * cycles), [&] (float t) { return middle + lift - tall * height * std::sin (c * (t - late)); }); };
+    if (type == ChorusType::dimension)
+    {
+        const int pairs = mix > 0.0f ? 1 + juce::roundToInt (3.0f * mix) : 0;
+        const float swing = std::sin (juce::MathConstants<float>::twoPi * turn), late = delay * 0.0022f / cycles;
+        for (int i = pairs; i > 0; --i)
+        {
+            const float lift = (float) i * (1.1f + 0.9f * depth) * u, sway = 0.22f * depth * swing, place = (float) i / (float) pairs;
+            g.setColour (colour.withMultipliedAlpha (0.85f - 0.6f * place));
+            stroke (g, wave (0.8f, -lift * (1.0f + sway), -late * place), thin);
+            stroke (g, wave (0.8f,  lift * (1.0f - sway),  late * place), thin);
+        }
+        g.setColour (colour);
+        stroke (g, wave (0.8f, 0.0f, 0.0f), full);
+        return;
+    }
+    if (type == ChorusType::vintage)
+    {
+        const float swing = std::sin (juce::MathConstants<float>::twoPi * (turn + 0.12f)), strength = juce::jmin (1.0f, 1.6f * mix);
+        for (float side : { -1.0f, 1.0f })
+        {
+            const auto copy = wave (0.86f, side * 1.6f * u * depth, (0.004f * delay + 0.13f * depth * (1.0f + side * swing)) / cycles);
+            g.setColour (colour.withMultipliedAlpha (0.2f * strength));
+            stroke (g, copy, 4.2f * juce::jmin (1.6f, u));
+            g.setColour (colour.withMultipliedAlpha (0.5f * strength));
+            stroke (g, copy, 1.3f * thin);
+        }
+        g.setColour (colour);
+        stroke (g, wave (1.0f, 0.0f, 0.0f), full);
+        return;
+    }
+    const int waves = 1 + juce::roundToInt (juce::jmax (mix > 0.0f ? 1.0f : 0.0f, mix * 6.0f));
     juce::Path pale;
     for (int i = 0; i < waves; ++i)
     {
         const float place = waves == 1 ? 0.0f : (float) i / (float) (waves - 1) * 2.0f - 1.0f;                 // -1..1
         const float swing = s.lively || turn > 0.0f ? std::cos (juce::MathConstants<float>::twoPi * (turn + 0.12f * (float) i)) : 1.0f;
-        const float lift = place * 7.5f * u * depth * (0.55f + 0.45f * swing), late = place * delay * 0.003f / cycles;
-        const float sway = place * depth * 0.05f * (1.0f - swing) / cycles;
-        auto wave = [&] (float k) { return plot (left, right, juce::roundToInt (32.0f * cycles), [&] (float t) { return middle + lift - k * height * std::sin (c * (t - late - sway)); }); };
-        for (int copy = 1; copy <= 3; ++copy) pale.addPath (wave (1.0f - 0.22f * (float) copy));
+        const float lift = place * 7.5f * u * depth * (0.55f + 0.45f * swing), late = place * (delay * 0.003f + depth * 0.05f * (1.0f - swing)) / cycles;
+        for (int copy = 1; copy <= 3; ++copy) pale.addPath (wave (1.0f - 0.22f * (float) copy, lift, late));
         const bool main = i == waves / 2;
         g.setColour (colour.withMultipliedAlpha (main ? 1.0f : 0.92f));
-        stroke (g, wave (1.0f), (main ? 1.5f : 0.9f) * juce::jmin (1.4f, u));
+        stroke (g, wave (1.0f, lift, late), main ? full : thin);
     }
     g.setColour (colour.withMultipliedAlpha (0.24f));
     stroke (g, pale, 0.8f);
@@ -174,30 +209,87 @@ void drawPhaser (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, fl
 }
 /** What there is to say about a division that does not fit into the line. */
 juce::String tooLong (const Scene& s) { return s.tooLongAt > 0 ? "Too long at " + tidy (juce::String (0.1 * s.tooLongAt, 1)) + " bpm: an echo comes every " + timeText ((float) s.apartMs) : juce::String(); }
+/** What ducking leaves of an effect `after` the sound it stands behind (1: about as long as it takes to come forward again). */
+float ducked (float percent, float after) { return 1.0f - 0.008f * percent * std::exp (-after); }
 /** The echoes one after the other: feedback says how fast they fade, time how far apart they are. With `sides`, those that go to the
-    right hang below the middle. */
+    right hang below the middle. Clean: each like the one before. Tape: softer each time. Bucket: in slices, the outer ones lost first.
+    Cloud: wider and paler until they run into each other. */
 void drawDelay (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, float u, bool sides)
 {
-    const float back = s.v[1] * 0.01f, width = s.v[3] * 0.01f;
+    const auto type = (DelayType) s.type;
+    const float back = s.v[1] * 0.01f, width = s.v[3] * 0.01f, line = 2.5f * juce::jmin (1.3f, u);
     const float apart = juce::jlimit (4.5f, 16.0f, 9.0f * std::pow ((float) s.apartMs / 375.0f, 0.35f)) * u;
     const float base = sides ? r.getCentreY() : r.getBottom() - 8.0f * u, full = sides ? r.getHeight() * 0.36f : 24.0f * u;
     float x = r.getX() + 9.0f * u;
     for (int i = 0; x < r.getRight() - 8.0f * u; ++i, x += apart)
     {
-        const float size = back > 0.0f || i == 0 ? std::pow (juce::jmax (0.001f, back), 0.42f * (float) i) : 0.0f, h = full * size;
-        if (h < 0.7f) break;
+        const float size = back > 0.0f || i == 0 ? std::pow (juce::jmax (0.001f, back), 0.42f * (float) i) : 0.0f;
+        if (full * size < 0.7f) break;
+        const float h = full * size * ducked (s.v[5], 0.8f * (float) i), worn = 1.0f - std::pow (0.7f, (float) i);     // worn: 0..1, by going round
         const float up = ! sides ? h : h * (i % 2 == 0 ? 1.0f : 1.0f - width), down = ! sides ? 0.0f : h * (i % 2 == 1 ? 1.0f : 1.0f - width);
-        juce::Path p;
-        p.startNewSubPath (x, base - up);
-        p.lineTo (x, base + down);
-        g.setColour (lineColour (s.on).withMultipliedAlpha (juce::jmax (0.18f, 1.0f - (sides ? 0.07f : 0.16f) * (float) i)));
-        stroke (g, p, 2.5f * juce::jmin (1.3f, u));
+        const float shown = juce::jmax (0.18f, 1.0f - (sides ? 0.07f : 0.16f) * (float) i);
+        const auto colour = lineColour (s.on).withMultipliedAlpha (shown);
+        // `core`: how much of its width is as bright as its middle
+        auto soft = [&] (float wide, float core, float strength)
+        {
+            const juce::Rectangle<float> area (x - 0.5f * wide, base - up - 0.5f * line, wide, up + down + line);
+            juce::ColourGradient across (colour.withMultipliedAlpha (0.0f), area.getX(), 0.0f, colour.withMultipliedAlpha (0.0f), area.getRight(), 0.0f, false);
+            across.addColour (0.5 - 0.5 * core, colour.withMultipliedAlpha (strength));
+            across.addColour (0.5 + 0.5 * core, colour.withMultipliedAlpha (strength));
+            g.setGradientFill (across);
+            g.fillRoundedRectangle (area, 0.5f * juce::jmin (wide, area.getHeight()));
+        };
+        if (type == DelayType::bucket)
+        {
+            const float slice = 3.4f * juce::jmin (1.3f, u), tall = juce::jmax (1.0f, up, down);
+            for (float y = -std::floor (up / slice) * slice; y <= down; y += slice)
+            {
+                g.setColour (colour.withMultipliedAlpha (1.0f - 0.75f * worn * std::abs (y) / tall));
+                g.fillRoundedRectangle (juce::Rectangle<float> (line * 1.12f, slice * 0.6f).withCentre ({ x, base + y }), 0.7f * juce::jmin (1.3f, u));
+            }
+        }
+        else if (type == DelayType::clean || i == 0)
+        {
+            juce::Path p;
+            p.startNewSubPath (x, base - up);
+            p.lineTo (x, base + down);
+            g.setColour (colour);
+            stroke (g, p, line);
+        }
+        else if (type == DelayType::cloud) soft (juce::jmin (1.7f * apart, line * (1.4f + 6.5f * worn)), 0.35f * (1.0f - worn), 1.0f - 0.35f * worn);
+        else soft (line * (1.1f + 1.6f * worn), 0.62f - 0.5f * worn, 1.0f - 0.12f * worn);
     }
+}
+/** Halo: a bright ring at a distance from the sound, paler ones behind it. Nebula: long rings, each turned a little further, so that they
+    gather into arms. */
+void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, float u, float apart, float fade, float line)
+{
+    const bool halo = (ReverbType) s.type == ReverbType::halo;
+    const auto from = r.getCentre(), room = juce::Point<float> (0.5f * r.getWidth() - 3.0f * u, 0.5f * r.getHeight() - 2.5f * u);
+    const auto colour = lineColour (s.on);
+    const float first = halo ? (4.5f + 0.055f * s.v[1]) * u : 2.6f * u, step = halo ? 1.9f * u : 0.5f * apart;
+    const float last = halo ? room.y : juce::jmin (1.3f * room.y, room.x / 1.35f);
+    for (int i = 0; i < 24; ++i)
+    {
+        const float radius = first + step * (float) i, far = radius / room.y;
+        const float kept = std::pow (1.0f - fade, (halo ? 1.8f : 0.7f) * (float) i) * ducked (s.v[5], 0.35f * (float) i), a = kept * (halo ? (i == 0 ? 1.0f : 0.55f) : 1.0f - 0.5f * far);
+        if (a < 0.07f || radius > last) break;
+        juce::Path p;
+        p.addEllipse (juce::Rectangle<float> (radius * (halo ? 2.0f : 2.7f), radius * (halo ? 2.0f : 1.05f)).withCentre (from));
+        if (! halo) p.applyTransform (juce::AffineTransform::rotation (-0.75f + 0.55f * far, from.x, from.y));
+        if (halo && i == 0) { g.setColour (colour.withMultipliedAlpha (0.16f * a)); stroke (g, p, 4.5f * line); }
+        g.setColour (colour.withMultipliedAlpha (a));
+        stroke (g, p, halo && i == 0 ? 1.4f * line : 0.85f * line);
+    }
+    g.setColour (colour);
+    g.fillEllipse (juce::Rectangle<float> (3.0f * u, 3.0f * u).withCentre (from));
 }
 /** Rings from where the sound is: the larger the room the wider apart, the longer it rings the more of them. */
 void drawReverb (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, float u)
 {
-    const float apart = (2.5f + 0.05f * s.v[1]) * u, fade = 0.17f * std::pow (2.5f / juce::jmax (0.1f, s.v[0]), 0.7f);
+    const auto type = (ReverbType) s.type;
+    const float apart = (2.5f + 0.05f * s.v[1]) * u, fade = 0.17f * std::pow (2.5f / juce::jmax (0.1f, s.v[0]), 0.7f), line = 1.2f * juce::jmin (1.3f, u);
+    if (type == ReverbType::halo || type == ReverbType::nebula) { drawGlow (g, r, s, u, apart, fade, line); return; }
     const juce::Point<float> from (r.getCentreX(), r.getBottom() - 7.0f * u);
     constexpr float open = 65.0f * juce::MathConstants<float>::pi / 180.0f;
     for (int i = 0; i < 24; ++i)
@@ -206,20 +298,24 @@ void drawReverb (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, fl
         if (a < 0.12f || radius > from.y - r.getY() - 2.0f * u) break;
         juce::Path p;
         p.addCentredArc (from.x, from.y, radius, radius, 0.0f, -open, open, true);
-        g.setColour (lineColour (s.on).withMultipliedAlpha (a));
-        stroke (g, p, 1.2f * juce::jmin (1.3f, u));
+        g.setColour (lineColour (s.on).withMultipliedAlpha (a * ducked (s.v[5], 0.55f * (float) i)));
+        stroke (g, p, line);
     }
 }
 /** The same room over time: pre-delay, then the tail. */
 void drawTail (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s)
 {
+    const auto type = (ReverbType) s.type;
+    const bool swells = type == ReverbType::bloom || type == ReverbType::halo || type == ReverbType::nebula;
     const float decay = s.v[0] * 1000.0f, before = s.v[2], all = juce::jmax (600.0f, before + decay * 1.1f), left = r.getX() + 8.0f, w = r.getWidth() - 16.0f, base = r.getBottom() - 8.0f, h = r.getHeight() - 18.0f;
+    const float rise = swells ? 0.06f * decay : 8.0f + 0.6f * s.v[1];
+    auto risen = [&] (float ms) { return swells ? 1.0f - 0.85f * std::exp (-ms / rise) : juce::jmin (1.0f, 0.75f + 0.25f * ms / rise); };
     auto xOf = [&] (float ms) { return left + w * ms / all; };
     std::vector<juce::Point<float>> line { { xOf (before), base } };
     for (int i = 0; i <= 60; ++i)
     {
         const float t = (float) i / 60.0f * (all - before);
-        line.push_back ({ xOf (before + t), base - h * std::pow (10.0f, -1.5f * t / decay) * juce::jmin (1.0f, 0.75f + 0.25f * t / (8.0f + 0.6f * s.v[1])) });
+        line.push_back ({ xOf (before + t), base - h * std::pow (10.0f, -1.5f * t / decay) * risen (t) * ducked (s.v[5], t / (0.14f * decay + 60.0f)) });
     }
     curve (g, line, base, lineColour (s.on), 4, 1.6f, 0.26f);
     g.setColour (lineColour (s.on));
@@ -354,40 +450,64 @@ private:
     void release() { active = false; for (auto* p : list) p->endChangeGesture(); }
 };
 
+/** What a type is like, in a sentence. */
+juce::String typeTip (Fx f, int type)
+{
+    static const std::array<std::vector<const char*>, (size_t) kNumFx> all { {
+        { "Tube: round and lopsided, warm below", "Tape: soft at the top, dense in the middle", "Transformer: weight in the bass, clear above", "Diode: hard edges, harsh when pushed", "Soft: gives way gently", "Fold: turns back at the ceiling, metallic", "Crush: coarse steps, an old converter" },
+        { "Ensemble: many copies in slow circles, lush", "Dimension: wide without any wobble", "Vintage: two soft copies that sway" },
+        {},
+        { "Tape: rounder and darker each time, never quite steady", "Bucket: soft and dark, the longer the time the darker", "Clean: every echo like the first", "Cloud: echoes that melt into each other" },
+        { "Room: small and close", "Chamber: dense, without a place of its own", "Plate: bright and dense at once", "Hall: wide and slow to fill", "Cathedral: huge, with a long dark tail", "Spring: a coil that shakes", "Ambience: only the first reflections", "Bloom: swells before it fades", "Halo: a glow of octaves above the sound", "Nebula: vast, slow and always moving" },
+        {}, {}, {} } };
+    const auto& own = all[(size_t) f];
+    return juce::isPositiveAndBelow (type, (int) own.size()) ? own[(size_t) type] : "";
+}
+
 /** Settings to begin with. The effect is on afterwards. */
 struct Start { const char* name; std::vector<std::pair<const char*, float>> values; };
 const std::vector<Start>& startsOf (Fx f)
 {
-    auto type = [] (DriveType t) { return (float) (int) t; };
+    auto type = [] (auto t) { return (float) (int) t; };
     auto div = [] (const char* n) { return (float) divisionIndex (n); };
     static const std::array<std::vector<Start>, (size_t) kNumFx> all { {
         { { "Warm edge",      { { "type", type (DriveType::tube) }, { "amount", 24 }, { "tone", -8 }, { "mix", 100 } } },
           { "Worn tape",      { { "type", type (DriveType::tape) }, { "amount", 42 }, { "tone", -18 }, { "mix", 100 } } },
+          { "Quiet push",     { { "type", type (DriveType::soft) }, { "amount", 30 }, { "tone", 0 }, { "mix", 100 } } },
           { "Iron core",      { { "type", type (DriveType::transformer) }, { "amount", 35 }, { "tone", 6 }, { "mix", 80 } } },
           { "Broken speaker", { { "type", type (DriveType::diode) }, { "amount", 72 }, { "tone", -30 }, { "mix", 100 } } },
           { "Paper folds",    { { "type", type (DriveType::fold) }, { "amount", 38 }, { "tone", 0 }, { "mix", 60 } } },
           { "Old converter",  { { "type", type (DriveType::crush) }, { "amount", 55 }, { "tone", -12 }, { "mix", 70 } } } },
-        { { "Slow shimmer",   { { "rate", 0.25f }, { "depth", 45 }, { "delay", 9 }, { "mix", 45 } } },
-          { "Wide ensemble",  { { "rate", 0.6f }, { "depth", 60 }, { "delay", 14 }, { "mix", 60 } } },
-          { "Thin doubling",  { { "rate", 0.12f }, { "depth", 18 }, { "delay", 22 }, { "mix", 40 } } },
-          { "Glass rotor",    { { "rate", 5.2f }, { "depth", 22 }, { "delay", 4 }, { "mix", 50 } } },
-          { "Seasick",        { { "rate", 0.9f }, { "depth", 100 }, { "delay", 12 }, { "mix", 100 } } } },
+        { { "Slow shimmer",   { { "type", type (ChorusType::ensemble) }, { "rate", 0.25f }, { "depth", 45 }, { "delay", 9 }, { "mix", 45 } } },
+          { "Wide ensemble",  { { "type", type (ChorusType::ensemble) }, { "rate", 0.6f }, { "depth", 60 }, { "delay", 14 }, { "mix", 60 } } },
+          { "Glass rotor",    { { "type", type (ChorusType::ensemble) }, { "rate", 5.2f }, { "depth", 22 }, { "delay", 4 }, { "mix", 50 } } },
+          { "Thin doubling",  { { "type", type (ChorusType::dimension) }, { "rate", 0.12f }, { "depth", 18 }, { "delay", 22 }, { "mix", 40 } } },
+          { "Still and wide", { { "type", type (ChorusType::dimension) }, { "rate", 0.3f }, { "depth", 50 }, { "delay", 10 }, { "mix", 65 } } },
+          { "Dusty pair",     { { "type", type (ChorusType::vintage) }, { "rate", 0.45f }, { "depth", 50 }, { "delay", 6 }, { "mix", 50 } } },
+          { "Seasick",        { { "type", type (ChorusType::vintage) }, { "rate", 0.9f }, { "depth", 100 }, { "delay", 12 }, { "mix", 100 } } } },
         { { "Slow sweep",     { { "rate", 0.1f }, { "depth", 70 }, { "centre", 700 }, { "feedback", 35 }, { "mix", 50 } } },
           { "Deep water",     { { "rate", 0.06f }, { "depth", 55 }, { "centre", 320 }, { "feedback", 60 }, { "mix", 50 } } },
           { "Bright flicker", { { "rate", 3.4f }, { "depth", 35 }, { "centre", 2400 }, { "feedback", 20 }, { "mix", 45 } } },
           { "Hollow ring",    { { "rate", 0.3f }, { "depth", 40 }, { "centre", 900 }, { "feedback", -75 }, { "mix", 50 } } },
           { "Barely there",   { { "rate", 0.2f }, { "depth", 40 }, { "centre", 1100 }, { "feedback", 0 }, { "mix", 25 } } } },
-        { { "Dotted walk",    { { "sync", 1 }, { "div", div ("1/8 D") }, { "feedback", 42 }, { "tone", -20 }, { "width", 70 }, { "mix", 25 } } },
-          { "Quarter echo",   { { "sync", 1 }, { "div", div ("1/4") }, { "feedback", 35 }, { "tone", -10 }, { "width", 30 }, { "mix", 22 } } },
-          { "Slapback",       { { "sync", 0 }, { "time", 95 }, { "feedback", 8 }, { "tone", -5 }, { "width", 0 }, { "mix", 30 } } },
-          { "Dark tunnel",    { { "sync", 1 }, { "div", div ("1/4 D") }, { "feedback", 78 }, { "tone", -65 }, { "width", 50 }, { "mix", 35 } } },
-          { "Fast corners",   { { "sync", 1 }, { "div", div ("1/16") }, { "feedback", 55 }, { "tone", 15 }, { "width", 100 }, { "mix", 28 } } } },
-        { { "Wooden room",    { { "type", 0 }, { "decay", 0.6f }, { "size", 30 }, { "predelay", 4 }, { "tone", -10 }, { "mix", 25 } } },
-          { "Bright plate",   { { "type", 2 }, { "decay", 1.8f }, { "size", 50 }, { "predelay", 12 }, { "tone", 20 }, { "mix", 28 } } },
-          { "Long hall",      { { "type", 3 }, { "decay", 3.6f }, { "size", 75 }, { "predelay", 24 }, { "tone", -8 }, { "mix", 32 } } },
-          { "Stone nave",     { { "type", 4 }, { "decay", 8.0f }, { "size", 95 }, { "predelay", 45 }, { "tone", -20 }, { "mix", 38 } } },
-          { "Wire and coil",  { { "type", 5 }, { "decay", 2.2f }, { "size", 45 }, { "predelay", 0 }, { "tone", 5 }, { "mix", 30 } } },
-          { "Slow bloom",     { { "type", 7 }, { "decay", 6.0f }, { "size", 85 }, { "predelay", 0 }, { "tone", -5 }, { "mix", 50 } } } },
+        { { "Dotted walk",    { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/8 D") }, { "feedback", 42 }, { "tone", -20 }, { "width", 70 }, { "mix", 25 }, { "duck", 0 } } },
+          { "Slapback",       { { "type", type (DelayType::tape) }, { "sync", 0 }, { "time", 95 }, { "feedback", 8 }, { "tone", -5 }, { "width", 0 }, { "mix", 30 }, { "duck", 0 } } },
+          { "Worn loop",      { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/4 D") }, { "feedback", 66 }, { "tone", -35 }, { "width", 40 }, { "mix", 32 }, { "duck", 20 } } },
+          { "Out of the way", { { "type", type (DelayType::tape) }, { "sync", 1 }, { "div", div ("1/8 D") }, { "feedback", 52 }, { "tone", -15 }, { "width", 80 }, { "mix", 42 }, { "duck", 75 } } },
+          { "Dark tunnel",    { { "type", type (DelayType::bucket) }, { "sync", 1 }, { "div", div ("1/4 D") }, { "feedback", 78 }, { "tone", -65 }, { "width", 50 }, { "mix", 35 }, { "duck", 0 } } },
+          { "Hand to hand",   { { "type", type (DelayType::bucket) }, { "sync", 0 }, { "time", 240 }, { "feedback", 55 }, { "tone", -20 }, { "width", 60 }, { "mix", 30 }, { "duck", 0 } } },
+          { "Quarter echo",   { { "type", type (DelayType::clean) }, { "sync", 1 }, { "div", div ("1/4") }, { "feedback", 35 }, { "tone", -10 }, { "width", 30 }, { "mix", 22 }, { "duck", 0 } } },
+          { "Fast corners",   { { "type", type (DelayType::clean) }, { "sync", 1 }, { "div", div ("1/16") }, { "feedback", 55 }, { "tone", 15 }, { "width", 100 }, { "mix", 28 }, { "duck", 0 } } },
+          { "Into the mist",  { { "type", type (DelayType::cloud) }, { "sync", 1 }, { "div", div ("1/4") }, { "feedback", 68 }, { "tone", -25 }, { "width", 100 }, { "mix", 38 }, { "duck", 30 } } } },
+        { { "Wooden room",    { { "type", type (ReverbType::room) }, { "decay", 0.6f }, { "size", 30 }, { "predelay", 4 }, { "tone", -10 }, { "mix", 25 }, { "duck", 0 } } },
+          { "Bright plate",   { { "type", type (ReverbType::plate) }, { "decay", 1.8f }, { "size", 50 }, { "predelay", 12 }, { "tone", 20 }, { "mix", 28 }, { "duck", 0 } } },
+          { "Long hall",      { { "type", type (ReverbType::hall) }, { "decay", 3.6f }, { "size", 75 }, { "predelay", 24 }, { "tone", -8 }, { "mix", 32 }, { "duck", 0 } } },
+          { "Behind the player", { { "type", type (ReverbType::hall) }, { "decay", 4.5f }, { "size", 80 }, { "predelay", 40 }, { "tone", -15 }, { "mix", 45 }, { "duck", 75 } } },
+          { "Stone nave",     { { "type", type (ReverbType::cathedral) }, { "decay", 8.0f }, { "size", 95 }, { "predelay", 45 }, { "tone", -20 }, { "mix", 38 }, { "duck", 0 } } },
+          { "Wire and coil",  { { "type", type (ReverbType::spring) }, { "decay", 2.2f }, { "size", 45 }, { "predelay", 0 }, { "tone", 5 }, { "mix", 30 }, { "duck", 0 } } },
+          { "Slow bloom",     { { "type", type (ReverbType::bloom) }, { "decay", 6.0f }, { "size", 85 }, { "predelay", 0 }, { "tone", -5 }, { "mix", 50 }, { "duck", 0 } } },
+          { "Gold rim",       { { "type", type (ReverbType::halo) }, { "decay", 5.0f }, { "size", 75 }, { "predelay", 20 }, { "tone", -10 }, { "mix", 38 }, { "duck", 15 } } },
+          { "Among the stars", { { "type", type (ReverbType::nebula) }, { "decay", 12.0f }, { "size", 100 }, { "predelay", 10 }, { "tone", -15 }, { "mix", 45 }, { "duck", 30 } } } },
         { { "Air and weight", { { "lowgain", 3 }, { "lowfreq", 90 }, { "midgain", -2 }, { "midfreq", 450 }, { "midq", 0.8f }, { "highgain", 3.5f }, { "highfreq", 9000 } } },
           { "Clear middle",   { { "lowgain", -2 }, { "lowfreq", 160 }, { "midgain", -4 }, { "midfreq", 320 }, { "midq", 1.1f }, { "highgain", 1.5f }, { "highfreq", 6000 } } },
           { "Soft top",       { { "lowgain", 1 }, { "lowfreq", 120 }, { "midgain", 1.5f }, { "midfreq", 900 }, { "midq", 0.6f }, { "highgain", -6 }, { "highfreq", 5000 } } },
@@ -1197,25 +1317,29 @@ public:
         if (f == Fx::eq)        { eq = std::make_unique<EqDisplay> (s); addAndMakeVisible (*eq); }
         else if (f == Fx::comp) { comp = std::make_unique<CompDisplay>(); addAndMakeVisible (*comp); }
         else                    { picture = std::make_unique<FxDisplay> (f); picture->setComponentID ("fxPicture"); addAndMakeVisible (*picture); }
-        if (f == Fx::drive || f == Fx::reverb || f == Fx::delay)
+        if (hasTypes (f))
         {
-            menu = std::make_unique<Drop> (s, ids::fx (f, f == Fx::delay ? "div" : "type"));
-            menu->setComponentID ("fxMenu");
-            addAndMakeVisible (*menu);
+            type = std::make_unique<Drop> (s, ids::fx (f, "type"));
+            type->setComponentID ("fxType");
+            addAndMakeVisible (*type);
         }
         if (f == Fx::delay)
         {
+            division = std::make_unique<Drop> (s, ids::fx (f, "div"));
+            division->setComponentID ("fxDivision");
+            addAndMakeVisible (*division);
             sync = std::make_unique<ParamChip> (s, ids::fx (f, "sync"), -1, "Sync", ivory());
             sync->setTooltip ("Echoes in step with the song, or at a time of their own");
             sync->setComponentID ("fxSync");
             addAndMakeVisible (*sync);
         }
+        static constexpr const char* duck = "Steps back while you play, comes forward in the gaps";
         static const std::array<std::vector<std::pair<const char*, const char*>>, (size_t) kNumFx> captions { {
             { { "Amount", nullptr }, { "Tone", "Darker to the left, brighter to the right" }, { "Mix", nullptr } },
             { { "Rate", nullptr }, { "Depth", nullptr }, { "Delay", "How far behind the copies are" }, { "Mix", nullptr } },
             { { "Rate", nullptr }, { "Depth", nullptr }, { "Centre", "The frequency it sweeps around" }, { "Feedback", "Sharper peaks; below 0 it sounds hollow" }, { "Mix", nullptr } },
-            { { "Time", nullptr }, { "Feedback", nullptr }, { "Tone", "Each echo darker or thinner than the one before" }, { "Width", "Echoes from one side to the other" }, { "Mix", nullptr } },
-            { { "Decay", nullptr }, { "Size", nullptr }, { "Pre-delay", nullptr }, { "Tone", nullptr }, { "Mix", nullptr } },
+            { { "Time", nullptr }, { "Feedback", nullptr }, { "Tone", "Each echo darker or thinner than the one before" }, { "Width", "Echoes from one side to the other" }, { "Mix", nullptr }, { "Duck", duck } },
+            { { "Decay", nullptr }, { "Size", nullptr }, { "Pre-delay", nullptr }, { "Tone", nullptr }, { "Mix", nullptr }, { "Duck", duck } },
             { { "Gain", nullptr }, { "Freq", nullptr }, { "Gain", nullptr }, { "Freq", nullptr }, { "Q", "Higher is narrower" }, { "Gain", nullptr }, { "Freq", nullptr } },
             { { "Amount", "Lowers the threshold and raises the ratio; the level stays" }, { "Attack", nullptr }, { "Release", nullptr }, { "Mix", nullptr } },
             { { "Width", "100% leaves the sides as they are" }, { "Mono below", "Under this frequency everything is in the middle" } } } };
@@ -1230,7 +1354,18 @@ public:
         }
         tick (0.0);
     }
-    static juce::Point<int> pictureSize (Fx f) { return f == Fx::eq ? juce::Point<int> (424, 168) : f == Fx::comp ? juce::Point<int> (332, 112) : juce::Point<int> (332, 96); }
+    static juce::Point<int> pictureSize (Fx f)
+    {
+        switch (f)
+        {
+            case Fx::delay:  return { 464, 96 };
+            case Fx::reverb: return { 396, 96 };
+            case Fx::eq:     return { 424, 168 };
+            case Fx::comp:   return { 332, 112 };
+            case Fx::drive: case Fx::chorus: case Fx::phaser: case Fx::width: break;
+        }
+        return { 332, 96 };
+    }
     static juce::Point<int> panelSize (Fx f) { const auto p = pictureSize (f); return { p.x + 36, 48 + p.y + (f == Fx::eq ? 96 : 80) + 10 }; }
 
     /** One of the starting points, by number. */
@@ -1241,11 +1376,12 @@ public:
         if (eq != nullptr) eq->show (now);
         if (comp != nullptr) comp->show (now, dt);
         if (picture != nullptr) picture->show (now);
+        if (type != nullptr && now.type != std::exchange (typeTold, now.type)) type->setTooltip (typeTip (fx, now.type));
         if (sync == nullptr) return;
-        const bool inStep = now.kind >= 0;
-        if (inStep != menu->isVisible() || inStep == dials[0]->isVisible())
+        const bool inStep = now.division >= 0;
+        if (inStep != division->isVisible() || inStep == dials[0]->isVisible())
         {
-            menu->setVisible (inStep);
+            division->setVisible (inStep);
             dials[0]->setVisible (! inStep);
             repaint();
         }
@@ -1259,10 +1395,10 @@ private:
     std::unique_ptr<FxDisplay> picture;
     std::unique_ptr<CompDisplay> comp;
     std::unique_ptr<EqDisplay> eq;
-    std::unique_ptr<Drop> menu;
+    std::unique_ptr<Drop> type, division;
     std::unique_ptr<ParamChip> sync;
     std::vector<std::unique_ptr<Dial>> dials;
-    juce::Point<float> menuAt;                                          // middle of the menu, for its caption
+    int typeTold = -1;                                                  // whose tooltip it has
     std::vector<float> groups;                                          // EQ: where each band's dials begin and end
 
     void layoutContent (juce::Rectangle<int> r) override
@@ -1282,22 +1418,33 @@ private:
             return;
         }
         float x = left;
-        if (menu != nullptr)
+        if (type != nullptr)
         {
-            const int mw = fx == Fx::reverb ? 82 : fx == Fx::drive ? 104 : 66;
-            if (sync != nullptr) { sync->setBounds ((int) x, (int) y - 11, 42, 22); x += 48.0f; }
-            menu->setBounds ((int) x, (int) y - 11, mw, 22);
-            menuAt = { x + (float) mw * 0.5f, y };
-            if (sync != nullptr) dials[0]->centreAt (menuAt.x, y, 60);          // the time stands in the same place
-            x += (float) mw + 6.0f;
+            const int wide = fx == Fx::drive ? 104 : fx == Fx::chorus ? 88 : fx == Fx::reverb ? 82 : 72;
+            type->setBounds ((int) x, (int) y - 11, wide, 22);
+            x += (float) wide + 6.0f;
         }
-        const size_t first = sync != nullptr ? 1 : 0;
-        const float apart = (left + w - x) / (float) (dials.size() - first);
-        for (size_t i = first; i < dials.size(); ++i) dials[i]->centreAt (x + apart * ((float) (i - first) + 0.5f), y, juce::jmin (74, (int) apart));
+        if (sync != nullptr)
+        {
+            x += 6.0f;
+            sync->setBounds ((int) x, (int) y - 11, 42, 22);
+            x += 48.0f;
+            division->setBounds ((int) x, (int) y - 11, 66, 22);
+            dials[0]->centreAt (x + 33.0f, y, 60);                      // the time stands in the same place
+            x += 70.0f;
+        }
+        // the mix comes last, whatever the order of the parameters
+        std::vector<Dial*> row;
+        for (size_t i = sync != nullptr ? 1 : 0; i < dials.size(); ++i) row.push_back (dials[i].get());
+        if (fx == Fx::delay || fx == Fx::reverb) std::swap (row[row.size() - 1], row[row.size() - 2]);
+        const float apart = (left + w - x) / (float) row.size();
+        for (size_t i = 0; i < row.size(); ++i) row[i]->centreAt (x + apart * ((float) i + 0.5f), y, juce::jmin (74, (int) apart));
     }
     void paintContent (juce::Graphics& g) override
     {
-        if (menu != nullptr && menu->isVisible()) text (g, sync != nullptr ? "Time" : "Type", menuAt.x, menuAt.y + 28.0f, 10.0f, ink(), Anchor::centre);
+        auto below = [&g] (const Drop* d, const char* caption) { if (d != nullptr && d->isVisible()) text (g, caption, d->getBounds().toFloat().getCentreX(), (float) d->getBounds().getCentreY() + 28.0f, 10.0f, ink(), Anchor::centre); };
+        below (type.get(), "Type");
+        below (division.get(), "Time");
         if (groups.empty()) return;
         static constexpr const char* const names[] = { "Low", "Middle", "High" };
         const float y = (float) eq->getBottom() + 20.0f;
