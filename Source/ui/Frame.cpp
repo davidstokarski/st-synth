@@ -469,6 +469,7 @@ Footer::Footer (Services& s) : services (s), out (s, ids::outGain, "Out", false)
     add ("glide", "Glide", false, "How long a note takes to slide up or down from the one before");
     add ("bend", "Bend", false, "How many semitones the pitch wheel bends up and down").textFor = [] (float v) { return juce::String::fromUTF8 ("\xc2\xb1") + juce::String (juce::roundToInt (v)); };
     add ("tuning", "Tuning", false, "The pitch of the A above middle C").textFor = [] (float v) { return tidy (juce::String (v, 1) + " Hz"); };
+    add ("warmth", "Warmth", false, "Softens the highs and adds body to the whole sound");
     add ("quality", "Oversampling", true, "Computes the sound at a multiple of the sample rate: cleaner highs for more CPU");
     addAndMakeVisible (out);
     out.setTooltip ("The level of the whole sound");

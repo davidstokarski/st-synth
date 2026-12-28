@@ -78,6 +78,7 @@ void typeInto (juce::Component& c, const juce::String& t)
 }
 bool near (float a, float b, float by = 0.01f) { return std::abs (a - b) <= by; }
 bool same (const ModRoute& a, const ModRoute& b) { return a.source == b.source && a.target == b.target && near (a.depth, b.depth, 0.0001f) && a.bipolar == b.bipolar && a.on == b.on; }
+bool hasTypes (Fx f) { return f == Fx::drive || f == Fx::chorus || f == Fx::delay || f == Fx::reverb; }
 constexpr int cmd = juce::ModifierKeys::commandModifier;
 constexpr juce::Point<float> picture { 40.0f, 36.0f }, name { 40.0f, 72.0f };       // in a tile
 }
@@ -232,18 +233,25 @@ static test::Suite settings ("Effect settings", []
         w.settle();
         auto& panel = w.find ("fxEditor");
         gestures += st::testing::checkGestures (panel, [] (bool ok, const juce::String& what) { if (! ok) test::check (false, what); });
-        for (int n = 0; n < 5; ++n)
+        const auto on = ids::fx ((Fx) f, "on");
+        std::set<int> types;
+        int starts = 0;
+        for (;; ++starts)
         {
-            const auto on = ids::fx ((Fx) f, "on");
+            const int n = starts;
             test::set (p, on, 0.0f);
             st::StateUndoManager::takeValuesOf (&p.undoManager);
             const auto values = all();
             panel.handleCommandMessage (n);
-            test::check (w.get (on) > 0.5f, "a starting point switches it on");
+            if (w.get (on) < 0.5f) break;
+            if (hasTypes ((Fx) f)) types.insert (p.getChoice (ids::fx ((Fx) f, "type")));
             p.undoLastStep();
             const auto after = all();
             test::check (std::equal (after.begin(), after.end(), values.begin(), [] (float a, float b) { return near (a, b, 1.0e-5f); }), fxNames()[f] + ": one step takes back all of starting point " + juce::String (n + 1));
         }
+        test::check (starts >= 5, fxNames()[f] + ": " + juce::String (starts) + " starting points switch it on");
+        if (hasTypes ((Fx) f) && (Fx) f != Fx::reverb) test::check ((int) types.size() == p.param (ids::fx ((Fx) f, "type")).getAllValueStrings().size(), fxNames()[f] + ": " + juce::String (types.size()) + " types among them");
+        if ((Fx) f == Fx::reverb) for (auto t : { ReverbType::halo, ReverbType::nebula }) test::check (types.count ((int) t) == 1, reverbTypeNames()[(int) t] + " is among them");
         p.presets.loadPreset (f % 2);
         w.settle();
         test::check (w.editor().isPopoverOpen ("fx" + juce::String (f)), "it stays open when a preset arrives");
@@ -255,10 +263,10 @@ static test::Suite settings ("Effect settings", []
     w.editor().showEffect (Fx::delay, w.tile (Fx::delay));
     test::set (p, ids::fx (Fx::delay, "sync"), 0.0f);
     w.settle();
-    test::check (w.find (ids::fx (Fx::delay, "time")).isVisible() && ! w.find ("fxMenu").isVisible(), "free time: a dial");
+    test::check (w.find (ids::fx (Fx::delay, "time")).isVisible() && ! w.find ("fxDivision").isVisible(), "free time: a dial");
     press (w.find ("fxSync"), { 5.0f, 5.0f });
     w.settle();
-    test::check (! w.find (ids::fx (Fx::delay, "time")).isVisible() && w.find ("fxMenu").isVisible(), "in step: a menu of divisions");
+    test::check (! w.find (ids::fx (Fx::delay, "time")).isVisible() && w.find ("fxDivision").isVisible(), "in step: a menu of divisions");
     w.editor().closePopover();
     w.settle();
 
@@ -276,6 +284,119 @@ static test::Suite settings ("Effect settings", []
     st::testing::doubleClick (curve, node);
     typeInto (curve, "400 Hz");
     test::check (near (w.get (ids::fx (Fx::eq, "midfreq")), 400.0f, 1.0f), "a frequency is typed");
+});
+
+static test::Suite startsAnew ("Effect settings: a starting point leaves nothing of what was before", []
+{
+    Window w;
+    auto& p = w.p;
+    for (int f = 0; f < kNumFx; ++f)
+    {
+        w.editor().showEffect ((Fx) f, w.tile ((Fx) f));
+        w.settle();
+        auto& panel = w.find ("fxEditor");
+        std::vector<juce::RangedAudioParameter*> all;
+        for (auto* q : p.getParameters()) if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (q); r != nullptr && r->getParameterID().startsWith (ids::fx ((Fx) f, ""))) all.push_back (r);
+        const auto on = ids::fx ((Fx) f, "on");
+        for (int n = 0; n < 20; ++n)
+        {
+            std::array<std::vector<float>, 2> after;
+            for (size_t from = 0; from < 2; ++from)
+            {
+                for (auto* r : all) if (r->getParameterID() != on) r->setValueNotifyingHost ((float) from);
+                test::set (p, on, 0.0f);
+                panel.handleCommandMessage (n);
+                const bool inStep = (Fx) f == Fx::delay && p.isOn (ids::fx (Fx::delay, "sync"));
+                for (auto* r : all) if (! (r->getParameterID() == ids::fx (Fx::delay, inStep ? "time" : "div"))) after[from].push_back (r->getValue());
+            }
+            if (w.get (on) < 0.5f) break;
+            test::check (std::equal (after[0].begin(), after[0].end(), after[1].begin(), after[1].end(), [] (float a, float b) { return near (a, b, 1.0e-5f); }), fxNames()[f] + ", " + juce::String (n + 1));
+        }
+        w.editor().closePopover();
+        w.settle();
+    }
+});
+
+/** Pixels that differ clearly. */
+static int changed (const juce::Image& a, const juce::Image& b)
+{
+    int n = 0;
+    for (int y = 0; y < a.getHeight(); ++y) for (int x = 0; x < a.getWidth(); ++x) n += std::abs (a.getPixelAt (x, y).getBrightness() - b.getPixelAt (x, y).getBrightness()) > 0.12f;
+    return n;
+}
+static test::Suite typePictures ("Effect settings: every type shows what it is", []
+{
+    Window w;
+    auto& p = w.p;
+    for (auto f : { Fx::drive, Fx::chorus, Fx::delay, Fx::reverb })
+    {
+        const auto type = ids::fx (f, "type");
+        const auto names = p.param (type).getAllValueStrings();
+        w.editor().showEffect (f, w.tile (f));
+        w.settle();
+        auto& menu = w.find ("fxType");
+        test::check (menu.getTitle() == fxNames()[(int) f] + " Type", "a screen reader says " + menu.getTitle());
+        std::vector<juce::Image> inRow, inPanel;
+        juce::StringArray tips;
+        for (int t = 0; t < names.size(); ++t)
+        {
+            test::set (p, type, (float) t);
+            w.settle();
+            auto& display = w.find ("fxPicture");
+            inRow.push_back (w.tile (f).createComponentSnapshot ({ 13, 16, 54, 40 }, true, 2.0f));
+            inPanel.push_back (display.createComponentSnapshot (display.getLocalBounds(), true, 1.0f));
+            const auto tip = dynamic_cast<juce::SettableTooltipClient&> (menu).getTooltip();
+            test::check (tip.startsWith (names[t] + ": "), "the menu says what it is like: " + tip);
+        }
+        // the rooms of the first eight reverbs look alike: they differ in what is heard
+        for (int a = 0; a < names.size(); ++a) for (int b = 0; b < a; ++b)
+            if (f != Fx::reverb || a >= (int) ReverbType::halo)
+            {
+                const int small = changed (inRow[(size_t) a], inRow[(size_t) b]), large = changed (inPanel[(size_t) a], inPanel[(size_t) b]);
+                test::check (small > 60 && large > 150, names[a] + " looks different from " + names[b] + ": " + juce::String (small) + ", " + juce::String (large));
+            }
+        w.editor().closePopover();
+        w.settle();
+    }
+});
+
+static test::Suite ducking ("Effect settings: ducking", []
+{
+    Window w;
+    auto& p = w.p;
+    for (auto f : { Fx::delay, Fx::reverb })
+    {
+        w.editor().showEffect (f, w.tile (f));
+        test::set (p, ids::fx (f, "duck"), 0.0f);
+        test::set (p, ids::fx (f, f == Fx::delay ? "feedback" : "decay"), f == Fx::delay ? 80.0f : 4.0f);
+        w.settle();
+        auto& duck = w.find (ids::fx (f, "duck"));
+        test::check (dynamic_cast<juce::SettableTooltipClient&> (duck).getTooltip() == "Steps back while you play, comes forward in the gaps", "it says what it does");
+        for (int k = target::fx (f == Fx::delay ? target::delayTime : target::reverbDecay), n = 0; n < 6; ++n)
+        {
+            auto& other = w.find (target::id (k + n));
+            const bool mix = &other == &w.find (ids::fx (f, "mix"));
+            test::check (mix || ! other.isVisible() || other.getX() < w.find (ids::fx (f, "mix")).getX(), "the mix stands last, after " + other.getTitle());
+        }
+        // light in the picture where the sound still plays and long after it
+        auto light = [&]
+        {
+            auto& c = w.find ("fxPicture");
+            const auto image = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+            const int left = f == Fx::delay ? 8 : (int) (0.44f * (float) image.getWidth()) + 20, near = f == Fx::delay ? 50 : 22;
+            std::array<float, 2> sum {};
+            for (int x = left; x < image.getWidth() - 40; ++x) for (int y = 0; y < image.getHeight(); ++y)
+                if (x < left + near || x > left + 3 * near) sum[x < left + near ? 0 : 1] += image.getPixelAt (x, y).getBrightness();
+            return sum;
+        };
+        const auto before = light();
+        test::set (p, ids::fx (f, "duck"), 100.0f);
+        w.settle();
+        const auto after = light();
+        test::check (after[0] < 0.9f * before[0] && after[1] > 0.97f * before[1], fxNames()[(int) f] + ": it steps back only near the sound, " + juce::String (after[0] / before[0], 2) + " and " + juce::String (after[1] / before[1], 2));
+        w.editor().closePopover();
+        w.settle();
+    }
 });
 
 static test::Suite delay ("Effect settings: the delay and the song", []
@@ -499,12 +620,21 @@ static test::Suite cost ("Rack at work and at rest", []
         w.editor().closePopover();
         w.settle();
     };
-    for (int e = 0; e < kNumFx; ++e) { w.editor().showEffect ((Fx) e, w.tile ((Fx) e)); rests ("fxEditor", fxNames()[e]); }
+    for (int e = 0; e < kNumFx; ++e)
+    {
+        const auto types = hasTypes ((Fx) e) ? w.p.param (ids::fx ((Fx) e, "type")).getAllValueStrings() : juce::StringArray ("");
+        for (int t = 0; t < types.size(); ++t)
+        {
+            if (hasTypes ((Fx) e)) test::set (w.p, ids::fx ((Fx) e, "type"), (float) t);
+            w.editor().showEffect ((Fx) e, w.tile ((Fx) e));
+            rests ("fxEditor", fxNames()[e] + " " + types[t]);
+        }
+    }
     w.editor().showMatrix();
     rests ("matrix", "the table");
 
     // the panels over the window, below their header: what moves in them must not draw the frame and its shadow again
-    auto costOf = [] (juce::Component& panel)
+    auto costOf = [] (juce::Component& panel, int frame = 30)
     {
         juce::Image image (juce::Image::ARGB, panel.getWidth() * 2, panel.getHeight() * 2, true);
         double start = 0.0;
@@ -513,7 +643,7 @@ static test::Suite cost ("Rack at work and at rest", []
             if (i == 5) start = test::threadMs();
             juce::Graphics g (image);
             g.addTransform (juce::AffineTransform::scale (2.0f));
-            g.reduceClipRegion (panel.getLocalBounds().reduced (30).withTrimmedTop (30));
+            g.reduceClipRegion (panel.getLocalBounds().reduced (frame).withTrimmedTop (frame));
             if (auto* kept = panel.getCachedComponentImage()) kept->paint (g); else panel.paintEntireComponent (g, false);
         }
         return (test::threadMs() - start) / 100.0;
@@ -529,4 +659,29 @@ static test::Suite cost ("Rack at work and at rest", []
     const double eq = costOf (w.find ("fxEditor"));
     std::cout << "    all of the equaliser: " << juce::String (eq, 3) << " ms" << std::endl;
     test::check (table < 12.0 && eq < 12.0, "without the frame: it alone takes several times as long");
+    w.editor().closePopover();
+    w.settle();
+
+    // the most there is to draw of each type; the first, a chorus of seven waves with their copies, is the measure for the others
+    std::optional<std::pair<double, double>> most;
+    test::set (w.p, ids::fx (Fx::delay, "sync"), 0.0f);
+    for (auto* id : { "fx_chorus_mix", "fx_chorus_depth", "fx_delay_feedback", "fx_reverb_decay" }) w.p.param (id).setValueNotifyingHost (1.0f);
+    test::set (w.p, ids::fx (Fx::delay, "time"), 1.0f);
+    test::set (w.p, ids::fx (Fx::reverb, "size"), 0.0f);
+    for (auto fx : { Fx::chorus, Fx::delay, Fx::reverb })
+    {
+        const auto names = w.p.param (ids::fx (fx, "type")).getAllValueStrings();
+        for (int t = 0; t < names.size(); ++t)
+        {
+            test::set (w.p, ids::fx (fx, "type"), (float) t);
+            w.editor().showEffect (fx, w.tile (fx));
+            w.settle();
+            const double large = costOf (w.find ("fxPicture"), 0), small = costOf (w.tile (fx), 0);
+            std::cout << "    " << fxNames()[(int) fx] << " " << names[t] << ": picture " << juce::String (large, 3) << " ms, tile " << juce::String (small, 3) << " ms" << std::endl;
+            if (! most.has_value()) most = std::pair (large, small);
+            else test::check (large < most->first && small < most->second, names[t] + " costs no more than the chorus");
+            w.editor().closePopover();
+            w.settle();
+        }
+    }
 });
