@@ -144,6 +144,46 @@ int driveLatency (double fs)
     z.play (x);
     return (int) loudestAt (z.l, 0, 2048) - 700;
 }
+/** How far the sine at `hz` in x has turned, in turns, every millisecond. */
+std::vector<double> turning (const Sound& x, double hz, double fs)
+{
+    std::vector<double> all;
+    const auto step = (size_t) (0.001 * fs), size = (size_t) std::round (std::ceil (0.008 * hz) * fs / hz);
+    for (size_t at = 0; at + size <= x.size(); at += step)
+    {
+        std::complex<double> sum;
+        for (size_t i = 0; i < size; ++i) sum += (double) x[at + i] * (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * ((double) i + 0.5) / (double) size)) * std::polar (1.0, -juce::MathConstants<double>::twoPi * hz * (double) (at + i) / fs);
+        double t = std::arg (sum) / juce::MathConstants<double>::twoPi;
+        if (! all.empty()) t += std::round (all.back() - t);
+        all.push_back (t);
+    }
+    return all;
+}
+/** Seconds from one way up through the middle to the next. */
+std::vector<double> rounds (const std::vector<double>& v)
+{
+    const auto [lo, hi] = std::minmax_element (v.begin(), v.end());
+    const double middle = 0.5 * (*lo + *hi), quarter = 0.25 * (*hi - *lo);
+    std::vector<double> found;
+    double last = -1.0;
+    bool armed = false;
+    for (size_t i = 1; i < v.size(); ++i)
+    {
+        if (v[i] < middle - quarter) armed = true;
+        if (! armed || v[i] < middle) continue;
+        armed = false;
+        const double at = 0.001 * ((double) i - (v[i] - middle) / (v[i] - v[i - 1]));
+        if (last >= 0.0) found.push_back (at - last);
+        last = at;
+    }
+    return found;
+}
+double alike (const Sound& a, const Sound& b, size_t from = 0)
+{
+    double ab = 0.0, aa = 0.0, bb = 0.0;
+    for (size_t i = from; i < a.size(); ++i) { ab += (double) a[i] * b[i]; aa += (double) a[i] * a[i]; bb += (double) b[i] * b[i]; }
+    return ab / std::sqrt (aa * bb);
+}
 void everythingOn (Rig& z) { for (int f = 0; f < kNumFx; ++f) z.on ((Fx) f); }
 void shake (Rig& z, juce::Random& rng)
 {
@@ -385,6 +425,15 @@ static test::Suite clicks ("effects: no clicks when anything changes", []
         for (int k = 0; k < 16; ++k) { z.s.reverbType = k % 8; next (z, 0.2); }
         measure ("another reverb type", z, 4000);
     }
+    {
+        Rig z;
+        z.on (Fx::chorus);
+        z[chorusMix] = 100.0f;
+        z[chorusDepth] = 100.0f;
+        next (z, 0.2);
+        for (int k = 0; k < 16; ++k) { z.s.chorusType = (ChorusType) (k % 3); next (z, k % 4 == 3 ? 0.006 : 0.12); }
+        measure ("another chorus type", z, 4000);
+    }
     // every value from one end to the other at once
     const auto& ranges = TargetRanges::get();
     for (int k = 0; k < numFxT; ++k)
@@ -428,8 +477,9 @@ static test::Suite blocks ("effects: the block size makes no difference", []
         {
             if (part == 2) z.on (Fx::phaser, false);
             if (part == 3) std::swap (z.s.patch.fxOrder[1], z.s.patch.fxOrder[4]);
-            if (part == 4) z.s.driveType = DriveType::tape;
+            if (part == 4) { z.s.driveType = DriveType::tape; z.s.chorusType = ChorusType::dimension; }
             if (part == 5) { z.on (Fx::phaser); z.s.reverbType = 2; }
+            if (part == 6) z.s.chorusType = ChorusType::vintage;
             if (part > 0) shake (z, rng);
             z[delayFeedback] = std::min (z[delayFeedback], 80.0f);
             z.play (a, b, sizes);
@@ -459,7 +509,7 @@ static test::Suite extremes ("effects: survives anything", []
         {
             shake (z, rng);
             if (rng.nextInt (4) == 0) z.on ((Fx) rng.nextInt (8), rng.nextInt (3) > 0);
-            if (rng.nextInt (6) == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.delaySync = rng.nextBool(); z.s.delayDivision = rng.nextInt (18); }
+            if (rng.nextInt (6) == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.chorusType = (ChorusType) rng.nextInt (4); z.s.delaySync = rng.nextBool(); z.s.delayDivision = rng.nextInt (18); }
             if (rng.nextInt (6) == 0) std::swap (z.s.patch.fxOrder[(size_t) rng.nextInt (8)], z.s.patch.fxOrder[(size_t) rng.nextInt (8)]);
             if (rng.nextInt (20) == 0) z.v[(size_t) (firstFx + rng.nextInt (numFxT))] = rng.nextBool() ? nan : 1.0e30f;
             z.t.bpm = rng.nextInt (10) == 0 ? 0.0 : 20.0 + 300.0 * rng.nextDouble();
@@ -669,41 +719,96 @@ static test::Suite delays ("effects: the delay keeps time to the sample", []
     test::check (std::abs (Rig().fx.getTailSeconds (Rig::defaults())) < 1.0e-9, "nothing on, no tail");
 });
 
-static test::Suite choruses ("effects: the chorus is wide, smooth and does not ring", []
+static test::Suite choruses ("effects: every chorus is wide, soft and does not ring", []
 {
     const double fs = 48000.0;
     const auto x = noise (6.0, fs, 0.1f);
-    for (float ms : { 3.0f, 8.0f, 20.0f })
+    auto set = [] (Rig& z, int type, float mix = 100.0f) { z.on (Fx::chorus).s.chorusType = (ChorusType) type; z[chorusMix] = mix; };
+    for (int type = 0; type < (int) ChorusType::count; ++type)
     {
-        Rig z;
-        z.on (Fx::chorus);
-        z[chorusMix] = 100.0f;
-        z[chorusDelay] = ms;
-        z.play (x);
-        const Response h (x, z.l, fs, 16000);
-        float lowest = 100.0f, highest = -100.0f;
-        for (double hz = 300.0; hz < 15000.0; hz *= 1.19) { const float d = h.at (hz, 0.12); lowest = std::min (lowest, d); highest = std::max (highest, d); }
-        double lr = 0.0, ll = 0.0, rr = 0.0;
-        for (size_t i = 16000; i < z.size(); ++i) { lr += (double) z.l[i] * z.r[i]; ll += (double) z.l[i] * z.l[i]; rr += (double) z.r[i] * z.r[i]; }
-        const double same = lr / std::sqrt (ll * rr);
-        std::cout << "  " << ms << " ms: " << text (lowest) << " .. " << text (highest) << " dB between 300 Hz and 15 kHz, sides alike " << text ((float) same, 2) << ", 50 Hz " << text (h.at (50.0)) << " dB" << std::endl;
-        test::check (highest - lowest < 7.0f && highest < 4.0f, "no peak stands out: " + text (highest) + " dB");
-        test::check (same < 0.45, "wide from a mono sound: " + text ((float) same, 2));
-        test::check (std::abs (h.at (50.0)) < 1.5f, "the lows stay: " + text (h.at (50.0)) + " dB");
+        const auto name = chorusTypeNames()[type];
+        const bool dimension = type == (int) ChorusType::dimension;
+        for (float ms : { 3.0f, 8.0f, 20.0f })
+        {
+            Rig z;
+            set (z, type);
+            z[chorusDelay] = ms;
+            z.play (x);
+            const Response h (x, z.l, fs, 16000);
+            float lowest = 100.0f, highest = -100.0f;
+            for (double hz = 300.0; hz < 4200.0; hz *= 1.19) { const float d = h.at (hz, 0.12); lowest = std::min (lowest, d); highest = std::max (highest, d); }
+            const double same = alike (z.l, z.r, 16000);
+            std::cout << "  " << name << ", " << ms << " ms: " << text (lowest) << " .. " << text (highest) << " dB between 300 Hz and 4 kHz, " << text (h.at (11000.0)) << " dB at 11 kHz, sides alike "
+                      << text ((float) same, 2) << ", 50 Hz " << text (h.at (50.0)) << " dB" << std::endl;
+            test::check (highest - lowest < 7.0f && highest < 4.0f, name + ": no peak stands out: " + text (highest) + " dB");
+            test::check (same < (dimension ? 0.6 : 0.3), name + ": wide from a mono sound: " + text ((float) same, 2));
+            test::check (std::abs (h.at (50.0)) < 1.5f, name + ": the lows stay: " + text (h.at (50.0)) + " dB");
+            // the copies have no highs: only what is left of the dry sound does
+            test::check (h.at (11000.0) < (dimension ? -1.8f : -14.0f), name + ": soft at the top: " + text (h.at (11000.0)) + " dB");
+        }
+        // the copies bend the pitch a little, and not further when they turn faster
+        for (float rate : { 0.5f, 5.0f })
+        {
+            Rig z;
+            set (z, type);
+            z[chorusDepth] = 100.0f;
+            z[chorusRate] = rate;
+            z.play (sine (2000.0, 4.0, fs));
+            const double near = dimension ? 1.013 : 1.026;
+            const float around = test::bandDb (z.l, 2000.0 / near, 2000.0 * near, fs, 32000), outside = std::max (test::bandDb (z.l, 1000.0, 1880.0 * 1.026 / near, fs, 32000), test::bandDb (z.l, 2120.0 / 1.026 * near, 3600.0, fs, 32000));
+            test::check (outside < around - 26.0f, name + ": at " + text (rate) + " Hz the sound stays within " + (dimension ? "a quarter" : "a semi") + "tone: " + text (outside - around) + " dB outside");
+            // what they add are harmonics, softly; between those is nothing
+            const float bent = std::max (test::bandDb (z.l, 3850.0, 4150.0, fs, 32000), test::bandDb (z.l, 5800.0, 6200.0, fs, 32000)) - around;
+            const float dirt = std::max (test::bandDb (z.l, 2500.0, 3500.0, fs, 32000), test::bandDb (z.l, 4500.0, 5500.0, fs, 32000)) - around;
+            const float far = std::max ({ test::bandDb (z.l, 8500.0, 9500.0, fs, 32000), test::bandDb (z.l, 10500.0, 11500.0, fs, 32000), test::bandDb (z.l, 14500.0, 20000.0, fs, 32000) }) - around;
+            std::cout << "    a sine at " << text (rate) << " Hz: harmonics " << text (bent) << " dB, between them " << text (dirt) << " dB, above " << text (far) << " dB" << std::endl;
+            test::check (bent < -36.0f && bent > -90.0f, name + ": the lines bend softly: " + text (bent) + " dB");
+            test::check (dirt < -64.0f && far < -85.0f, name + ": and add nothing else: " + text (dirt) + ", " + text (far) + " dB");
+        }
+        // as loud as the dry sound
+        const auto notes = chord ({ 220.0, 277.2, 329.6 }, 4.0, fs, -18.0f);
+        for (float mix : { 40.0f, 100.0f })
+        {
+            Rig z;
+            set (z, type, mix);
+            z.play (notes);
+            const float louder = loudness (z.l, z.r, fs, 24000) - loudness (notes, notes, fs, 24000);
+            test::check (std::abs (louder) < 1.2f, name + ": as loud as before at " + text (mix, 0) + " %: " + text (louder) + " dB");
+        }
     }
-    // the copies bend the pitch a little, and not further when they turn faster
-    for (float rate : { 0.5f, 5.0f })
     {
-        Rig z;
-        z.on (Fx::chorus);
-        z[chorusMix] = 100.0f;
+        // Dimension: whatever the copies do, both sides together are the same sound
+        const auto a = chord ({ 220.0, 330.0 }, 2.0, fs, -15.0f), b = chord ({ 262.0, 392.0 }, 2.0, fs, -15.0f);
+        Rig y, z;
+        for (auto* each : { &y, &z }) set (*each, (int) ChorusType::dimension);
+        y[chorusDepth] = 0.0f;
         z[chorusDepth] = 100.0f;
-        z[chorusRate] = rate;
-        z.play (sine (2000.0, 4.0, fs));
-        const float around = test::bandDb (z.l, 1950.0, 2050.0, fs, 32000), outside = std::max (test::bandDb (z.l, 1000.0, 1880.0, fs, 32000), test::bandDb (z.l, 2120.0, 4000.0, fs, 32000));
-        test::check (outside < around - 26.0f, "at " + text (rate) + " Hz the sound stays within a semitone: " + text (outside - around) + " dB outside");
-        const float dirt = test::bandDb (z.l, 5000.0, 20000.0, fs, 32000) - around;
-        test::check (dirt < -80.0f, "the interpolation is clean: " + text (dirt) + " dB");
+        z[chorusDelay] = 17.0f;
+        z[chorusRate] = 3.0f;
+        y.play (a, b);
+        z.play (a, b);
+        Sound mono = y.l, other = z.l;
+        for (size_t i = 0; i < mono.size(); ++i) { mono[i] += y.r[i]; other[i] += z.r[i]; }
+        const float left = test::rmsDb (minus (y.l, z.l)) - test::rmsDb (y.l), both = test::rmsDb (minus (mono, other)) - test::rmsDb (mono);
+        test::check (left > -10.0f && both < -90.0f, "Dimension: the copies are heard (" + text (left) + " dB) and vanish in mono (" + text (both) + " dB)");
+    }
+    {
+        // Vintage: one copy a side, so its way can be followed. No two rounds are quite as long
+        Rig z;
+        set (z, (int) ChorusType::vintage);
+        z[chorusRate] = 1.0f;
+        z[chorusDepth] = 60.0f;
+        z.play (sine (500.0, 16.0, fs));
+        auto l = turning (z.l, 500.0, fs), r = turning (z.r, 500.0, fs);
+        l.erase (l.begin(), l.begin() + 100);
+        r.erase (r.begin(), r.begin() + 100);
+        const auto turns = rounds (l);
+        const auto [shortest, longest] = std::minmax_element (turns.begin(), turns.end());
+        test::check (turns.size() > 12 && *longest < 1.12 && *shortest > 0.9 && *longest - *shortest > 0.02, "Vintage goes round in " + text ((float) *shortest, 3) + " to " + text ((float) *longest, 3) + " s");
+        double lr = 0.0, ll = 0.0, rr = 0.0, ml = 0.0, mr = 0.0;
+        for (size_t i = 0; i < l.size(); ++i) { ml += l[i] / (double) l.size(); mr += r[i] / (double) l.size(); }
+        for (size_t i = 0; i < l.size(); ++i) { lr += (l[i] - ml) * (r[i] - mr); ll += (l[i] - ml) * (l[i] - ml); rr += (r[i] - mr) * (r[i] - mr); }
+        test::check (lr / std::sqrt (ll * rr) < -0.85, "and one side comes when the other goes: " + text ((float) (lr / std::sqrt (ll * rr)), 2));
     }
 });
 
@@ -711,24 +816,42 @@ static test::Suite phasers ("effects: the phaser sweeps, sings and stays in boun
 {
     const double fs = 48000.0;
     const auto x = noise (3.0, fs, 0.1f);
-    auto still = [&] (float feedback, float mix) { Rig z; z.on (Fx::phaser); z[phaserDepth] = 0.0f; z[phaserFeedback] = feedback; z[phaserMix] = mix; z[phaserCentre] = 1000.0f; z.play (x); return z.l; };
+    auto still = [&] (float feedback, float mix, float level = 1.0f)
     {
-        const Response h (x, still (0.0f, 50.0f), fs, 16000);
-        // four holes where eight stages turn by 180, 540, 900 and 1260 degrees
+        Rig z;
+        z.on (Fx::phaser);
+        z[phaserDepth] = 0.0f; z[phaserFeedback] = feedback; z[phaserMix] = mix; z[phaserCentre] = 1000.0f;
+        Sound in = x;
+        for (auto& s : in) s *= level;
+        z.play (in);
+        for (auto* c : { &z.l, &z.r }) for (auto& s : *c) s /= level;
+        return std::pair (z.l, z.r);
+    };
+    {
+        const auto z = still (0.0f, 50.0f);
+        const Response h (x, z.first, fs, 16000), other (x, z.second, fs, 16000);
+        // four holes near where eight equal stages turn by 180, 540, 900 and 1260 degrees, and not at the same places on both sides
+        float apart = 0.0f;
         for (double at : { 0.1989, 0.6682, 1.4966, 5.0273 })
         {
             const double w = std::tan (juce::MathConstants<double>::pi * 1000.0 / fs) * at, hz = std::atan (w) * fs / juce::MathConstants<double>::pi;
-            test::check (h.at (hz, 0.012) < -14.0f, "a hole at " + text ((float) hz, 0) + " Hz: " + text (h.at (hz, 0.012)) + " dB");
+            double hole = hz, hole2 = hz;
+            for (double k = hz / 1.25; k < hz * 1.25; k *= 1.01) { if (h.at (k, 0.012) < h.at (hole, 0.012)) hole = k; if (other.at (k, 0.012) < other.at (hole2, 0.012)) hole2 = k; }
+            test::check (h.at (hole, 0.012) < (hz > 4000.0 ? -8.0f : -14.0f), "a hole near " + text ((float) hz, 0) + " Hz: " + text (h.at (hole, 0.012)) + " dB at " + text ((float) hole, 0));
+            apart = std::max (apart, (float) std::abs (std::log2 (hole / hole2)));
         }
-        test::check (h.at (414.0, 0.02) > 1.5f && h.at (2400.0, 0.02) > 1.5f, "and hills between them");
+        test::check (apart > 0.02f, "the sides are not quite alike: " + text (apart, 2) + " octaves");
+        test::check (h.at (414.0, 0.02) > 1.5f && h.at (2400.0, 0.02) > 1.0f, "and hills between them");
     }
     for (float feedback : { -100.0f, 100.0f })
     {
-        const Response h (x, still (feedback, 100.0f), fs, 16000);
-        float highest = -100.0f, where = 0.0f;
-        for (double hz = 100.0; hz < 12000.0; hz *= 1.01) if (h.at (hz, 0.01) > highest) { highest = h.at (hz, 0.01); where = (float) hz; }
-        std::cout << "  feedback " << feedback << " %: +" << text (highest) << " dB at " << text (where, 0) << " Hz, 30 Hz " << text (h.at (30.0)) << " dB, 18 kHz " << text (h.at (18000.0)) << " dB" << std::endl;
-        test::check (highest > 5.0f && highest < 22.0f && h.at (30.0) < 3.0f && h.at (18000.0) < 6.0f, "it sings in the middle only");
+        auto top = [&] (const Response& h, float& where) { float highest = -100.0f; for (double hz = 100.0; hz < 12000.0; hz *= 1.01) if (h.at (hz, 0.01) > highest) { highest = h.at (hz, 0.01); where = (float) hz; } return highest; };
+        const Response h (x, still (feedback, 100.0f, 0.1f).first, fs, 16000), loud (x, still (feedback, 100.0f, 8.0f).first, fs, 16000);
+        float where = 0.0f, there = 0.0f;
+        const float highest = top (h, where), high = top (loud, there);
+        std::cout << "  feedback " << feedback << " %: +" << text (highest) << " dB at " << text (where, 0) << " Hz, +" << text (high) << " when it is loud, 30 Hz " << text (h.at (30.0)) << " dB, 18 kHz " << text (h.at (18000.0)) << " dB" << std::endl;
+        test::check (highest > 5.0f && highest < 22.0f && h.at (30.0) < 3.0f && h.at (18000.0) < -12.0f, "it sings in the middle only");
+        test::check (high < highest - 3.0f && high > 2.0f, "and rounder the louder it gets: +" + text (high) + " dB");
     }
     {
         Rig z;
@@ -736,9 +859,23 @@ static test::Suite phasers ("effects: the phaser sweeps, sings and stays in boun
         z[phaserRate] = 1.0f;
         z[phaserDepth] = 100.0f;
         z.play (x);
-        double lr = 0.0, ll = 0.0, rr = 0.0;
-        for (size_t i = 0; i < z.size(); ++i) { lr += (double) z.l[i] * z.r[i]; ll += (double) z.l[i] * z.l[i]; rr += (double) z.r[i] * z.r[i]; }
-        test::check (lr / std::sqrt (ll * rr) < 0.85, "the sides sweep apart");
+        test::check (alike (z.l, z.r) < 0.85, "the sides sweep apart");
+    }
+    {
+        // the way of the stages, from how far they turn a sine
+        Rig z;
+        z.on (Fx::phaser);
+        z[phaserRate] = 1.0f; z[phaserDepth] = 60.0f; z[phaserFeedback] = 0.0f; z[phaserMix] = 100.0f; z[phaserCentre] = 1000.0f;
+        z.play (sine (1000.0, 16.0, fs));
+        auto way = turning (z.l, 1000.0, fs);
+        way.erase (way.begin(), way.begin() + 200);
+        const auto turns = rounds (way);
+        const auto [shortest, longest] = std::minmax_element (turns.begin(), turns.end());
+        test::check (turns.size() > 12 && *longest < 1.12 && *shortest > 0.88 && *longest - *shortest > 0.02, "no two sweeps are as long: " + text ((float) *shortest, 3) + " to " + text ((float) *longest, 3) + " s");
+        const auto [lo, hi] = std::minmax_element (way.begin(), way.end());
+        // (at 1 kHz equal steps in turns are nearly equal steps in octaves around the centre)
+        const auto under = std::count_if (way.begin(), way.end(), [m = 0.5 * (*lo + *hi)] (double v) { return v < m; });
+        test::check ((double) under > 0.55 * (double) way.size(), "it stays longest at the bottom: " + text (100.0f * (float) under / (float) way.size(), 0) + " % of the time in the lower half");
     }
 });
 
@@ -943,7 +1080,7 @@ static test::Suite allocates ("effects: allocates nothing", []
         {
             shake (z, rng);
             if (k % 3 == 0) z.on ((Fx) rng.nextInt (8), rng.nextInt (3) > 0);
-            if (k % 5 == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.delayDivision = rng.nextInt (18); }
+            if (k % 5 == 0) { z.s.driveType = (DriveType) rng.nextInt (7); z.s.reverbType = rng.nextInt (8); z.s.chorusType = (ChorusType) rng.nextInt (4); z.s.delayDivision = rng.nextInt (18); }
             if (k % 7 == 0) std::swap (z.s.patch.fxOrder[(size_t) rng.nextInt (8)], z.s.patch.fxOrder[(size_t) rng.nextInt (8)]);
             for (auto* x : { &l, &r }) for (auto& e : *x) e = rng.nextFloat() - 0.5f;
             test::startCounting();
