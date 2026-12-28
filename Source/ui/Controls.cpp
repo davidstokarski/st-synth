@@ -15,7 +15,11 @@ namespace
 //==============================================================================
 void View::paint (juce::Graphics& g)
 {
-    still.draw (g, *this, getLocalBounds(), version, [this] (juce::Graphics& p) { paintStill (p); });
+    {
+        const juce::Graphics::ScopedSaveState state (g);
+        if (const auto covered = getCovered(); ! covered.isEmpty()) g.excludeClipRegion (covered.reduced (1));     // (its border may lie within a pixel)
+        still.draw (g, *this, getLocalBounds(), version, [this] (juce::Graphics& p) { paintStill (p); });
+    }
     paintLive (g);
 }
 

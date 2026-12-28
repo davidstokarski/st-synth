@@ -80,6 +80,8 @@ public:
     virtual void paintStill (juce::Graphics&) {}
     /** What is drawn over the still part on every paint, below the children. */
     virtual void paintLive (juce::Graphics&) {}
+    /** Where paintLive() leaves nothing of the still part to be seen, which is then not drawn there. */
+    virtual juce::Rectangle<int> getCovered() const { return {}; }
     void stillChanged() { ++version; repaint(); }
     void paint (juce::Graphics&) final;
 private:

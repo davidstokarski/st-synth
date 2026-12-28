@@ -198,14 +198,15 @@ void panel (juce::Graphics& g, juce::Rectangle<float> r, Colour tint)
     g.setGradientFill (edge);
     g.drawRoundedRectangle (r.reduced (0.5f), 8.5f, 1.0f);
 }
-void titleStrip (juce::Graphics& g, juce::Rectangle<float> r, float h)
+void pad (juce::Graphics& g, juce::Rectangle<float> r, Colour tint)
 {
-    juce::Path p;
-    p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), h, 9.0f, 9.0f, true, true, false, false);
-    g.setColour (juce::Colours::white.withAlpha (0.035f));
-    g.fillPath (p);
-    g.setColour (juce::Colours::black.withAlpha (0.35f));
-    g.fillRect (r.getX() + 0.5f, r.getY() + h - 1.0f, r.getWidth() - 1.0f, 1.0f);
+    g.setGradientFill (juce::ColourGradient (Colour (0xff2a2930), 0.0f, r.getY(), Colour (0xff1f1e23), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 9.0f);
+    if (tint.isTransparent()) return;
+    g.setGradientFill (juce::ColourGradient (tint.withAlpha (0.07f), 0.0f, r.getY(), tint.withAlpha (0.22f), 0.0f, r.getBottom(), false));
+    g.fillRoundedRectangle (r, 9.0f);
+    g.setColour (tint.withAlpha (0.8f));
+    g.fillRoundedRectangle (r.withTop (r.getBottom() - 1.4f).reduced (14.0f, 0.0f), 0.7f);
 }
 void well (juce::Graphics& g, juce::Rectangle<float> r, float radius)
 {

@@ -1,5 +1,6 @@
 #include "ModBinder.h"
 #include "Panels.h"
+#include "Silk.h"
 #include "../dsp/Theory.h"
 
 /*  The Chord view: the pitch circle in the middle of rings that swell where the chord lies, harmony and strum at the left, voicing and
@@ -1562,10 +1563,10 @@ private:
         void draw (juce::Graphics& g) const
         {
             const auto r = face();
-            if (state.kind == State::blank) { g.beginTransparencyLayer (0.35f); panel (g, r); g.endTransparencyLayer(); return; }
+            if (state.kind == State::blank) { g.beginTransparencyLayer (0.35f); pad (g, r); g.endTransparencyLayer(); return; }
             const auto colour = padColour (index);
             // the light is on the chord that the circle draws; the one a press on the circle would change keeps its edge
-            panel (g, r, state.shown || state.dropping ? colour : juce::Colour());
+            pad (g, r, state.shown || state.dropping ? colour : juce::Colour());
             if (state.selected && ! state.shown) { g.setColour (colour.withAlpha (0.5f)); g.drawRoundedRectangle (r.reduced (0.5f), 8.5f, 1.0f); }
             if (state.dropping || state.over)
             {
@@ -1728,6 +1729,11 @@ public:
         const juce::Graphics::ScopedSaveState state (g);
         g.addTransform (juce::AffineTransform::translation (0.0f, (float) -kTop));
         window (g, { 0.0f, 0.0f, 1280.0f, 800.0f });
+        {
+            const juce::Graphics::ScopedSaveState view (g);
+            g.addTransform (juce::AffineTransform::translation (0.0f, (float) kTop));
+            Silk (harmony.proc, Silk::Page::chord, *this).paintSheet (g);
+        }
         const auto c = kMiddle.translated (0.0f, (float) kTop);
         const auto violet = source (1).interpolatedWith (ivory(), 0.4f);
         juce::ColourGradient glow (source (0).interpolatedWith (ivory(), 0.35f).withAlpha (0.11f), c.x, c.y, violet.withAlpha (0.0f), c.x + 430.0f, c.y, true);
@@ -1735,13 +1741,8 @@ public:
         g.setGradientFill (glow);
         g.fillRect (0, kTop, 1280, 616);
 
-        for (auto& [x, y, h, title] : std::initializer_list<std::tuple<float, float, float, const char*>> { { 12, 50, 216, "Harmony" }, { 12, 274, 266, "Strum" }, { 1120, 50, 216, "Voicing" }, { 1120, 274, 266, "Sources" } })
-        {
-            const juce::Rectangle<float> r (x, y, 148.0f, h);
-            panel (g, r);
-            titleStrip (g, r);
+        for (auto& [x, y, title] : std::initializer_list<std::tuple<float, float, const char*>> { { 12, 50, "Harmony" }, { 12, 274, "Strum" }, { 1120, 50, "Voicing" }, { 1120, 274, "Sources" } })
             text (g, title, x + 12.0f, y + 18.0f, 11.5f, white());
-        }
         text (g, "One finger", 24.0f, 97.0f, 11.0f, ink());
         text (g, "Follow scale", 24.0f, 121.0f, 11.0f, ink());
         text (g, "Key", 24.0f, 144.0f, 10.5f, quiet());

@@ -2,7 +2,7 @@
 #include "Controls.h"
 
 /*  The parts of the window, each made in a file of its own. A panel's component covers exactly its rectangle (0, 0 = its top-left
-    corner); the page behind it (HomeView) has drawn the surface, shadow and title strip. Panels draw what stands still in paintStill()
+    corner); the page behind it (HomeView, Silk) has drawn the sheet they all stand on and the lines between them. Panels draw what stands still in paintStill()
     and move only in tick(). */
 
 namespace stsynth

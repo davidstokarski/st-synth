@@ -82,7 +82,6 @@ void StSynthEditor::paintBackground (juce::Graphics& g, juce::Rectangle<int> are
     ground.draw (g, getContent(), area, 0, [&] (juce::Graphics& p)
     {
         style::window (p, area.toFloat());
-        style::panel (p, strip.getBounds().toFloat());
         const auto preset = header.getPresetArea().toFloat().withSizeKeepingCentre (316.0f, 28.0f);
         p.setColour (juce::Colour (0xff0f0e11));
         p.fillRoundedRectangle (preset, 8.0f);

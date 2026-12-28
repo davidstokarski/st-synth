@@ -45,10 +45,10 @@ namespace stsynth::style
     // ---- surfaces ------------------------------------------------------------------------------------------
     /** The window behind everything: gradient, header strip, footer strip. */
     void window (juce::Graphics&, juce::Rectangle<float>);
-    /** Panel with a soft shadow; `tint` lights its edge and face. */
+    /** Panel with a soft shadow, for what lies over a view; `tint` lights its edge and face. */
     void panel (juce::Graphics&, juce::Rectangle<float>, juce::Colour tint = {});
-    /** The title strip along the top of a panel. */
-    void titleStrip (juce::Graphics&, juce::Rectangle<float> panel, float height = 28.0f);
+    /** Something large to press: a quiet face without edge or shadow, lit from below in `tint`. */
+    void pad (juce::Graphics&, juce::Rectangle<float>, juce::Colour tint = {});
     /** Dark display area. */
     void well (juce::Graphics&, juce::Rectangle<float>, float radius = 8.0f);
     /** Dark slot of menus, steppers and buttons; `on` lights it in that colour. */

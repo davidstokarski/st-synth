@@ -1,8 +1,9 @@
 # ST Synth
 
 A polyphonic synthesiser in the ST family (JUCE 9, C++20, shared module `st_shell` in `../st-shell`; read its CLAUDE.md and docs first:
-its rules hold here too). The approved design is `docs/design/home.png`, `chord.png`, `blend.png`; the exact coordinates, texts and
-drawing maths of all three views are in `docs/design/mockup/synth.mjs` (1280 x 800, header 44, footer from y 752).
+its rules hold here too). The approved design is `docs/design/silk/home.png`, `chord.png`, `blend.png`: one connected sheet with veils of colour, no
+cards. Where things stand, texts and drawing maths are in `docs/design/mockup/`: `synth.mjs` (1280 x 800, header 44, footer from y 752), the sheet and
+its lines in `connected.mjs`, the veils in `silk.js`. (`docs/design/*.png` are the older look with cards.)
 
 ## Where things are
 - `Source/Params.*`       every parameter ID, range, choice and modulation target. IDs and orders are permanent once released.
@@ -14,6 +15,7 @@ drawing maths of all three views are in `docs/design/mockup/synth.mjs` (1280 x 8
   below know no AudioProcessor.
 - `Source/dsp/SourceTap.*` hands the window what each source really plays (one relaxed load a block while no window is open);
   `Source/ui/LiveSound.*` makes loudness, cycle, partials and grains of it, and `ui/*Picture.*` draw them: nothing there moves by itself.
+- `Source/ui/Silk.*`      the sheet that all parts of a view stand on, and the light that runs from the sources to where they are routed.
 - `Source/ui/`            the window. `ui/Services.h` is what a panel may ask of it.
 - `tests/`                one tool for everything, see `tests/Harness.h`. `*Tests.cpp` hold the suites, `Shots*.cpp` the states that are
   pictured, `Audition.cpp` the phrase each category is played with and how it is measured.

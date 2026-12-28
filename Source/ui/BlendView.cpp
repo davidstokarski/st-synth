@@ -1,5 +1,6 @@
 #include "ModBinder.h"
 #include "Panels.h"
+#include "Silk.h"
 
 /*  The Blend page: a map with a hill for each source. Every note runs along a path over it and hears a source the louder the nearer its
     hill is. To the right a card for each source, below the map the path and the first filter. */
@@ -364,7 +365,6 @@ public:
     {
         setComponentID ("blend-map");
         setTitle ("Blend map");
-        setOpaque (true);
         setSize ((int) kMapW, (int) kMapH);
         setMouseClickGrabsKeyboardFocus (false);
     }
@@ -822,22 +822,29 @@ private:
             g.drawImageTransformed (land, juce::AffineTransform::scale (kMapW / (float) land.getWidth(), kMapH / (float) land.getHeight()));
         }
         paintPath (g);
-        // the window shows behind the round corners
-        juce::Path outside;
-        outside.addRectangle (all);
-        outside.addRoundedRectangle (all, 9.0f);
-        outside.setUsingNonZeroWinding (false);
-        for (float x : { 0.0f, kMapW - 10.0f })
-            for (float y : { 0.0f, kMapH - 10.0f })
+        dissolve();
+    }
+    /** Towards its edges the map goes over into the sheet it lies on. */
+    void dissolve()
+    {
+        const juce::Image::BitmapData out (ground, juce::Image::BitmapData::readWrite);
+        auto shades = [] (int n, float size, float fadeIn, float fadeOut)
+        {
+            std::vector<int> v ((size_t) n);
+            for (int i = 0; i < n; ++i)
             {
-                const juce::Graphics::ScopedSaveState state (g);
-                g.reduceClipRegion (juce::Rectangle<float> (x, y, 10.0f, 10.0f).toNearestInt());
-                g.reduceClipRegion (outside);
-                g.addTransform (juce::AffineTransform::translation (-12.0f, -50.0f));
-                window (g, { 0.0f, 0.0f, 1280.0f, 800.0f });
+                const float x = ((float) i + 0.5f) * size / (float) n, a = juce::jlimit (0.0f, 1.0f, x / fadeIn), b = juce::jlimit (0.0f, 1.0f, (size - x) / fadeOut);
+                v[(size_t) i] = juce::roundToInt (256.0f * a * a * (3.0f - 2.0f * a) * b * b * (3.0f - 2.0f * b));
             }
-        g.setColour (juce::Colours::white.withAlpha (0.1f));
-        g.drawRoundedRectangle (all.reduced (0.5f), 8.5f, 1.0f);
+            return v;
+        };
+        const auto sideways = shades (out.width, kMapW, 44.0f, 62.0f), upright = shades (out.height, kMapH, 42.0f, 58.0f);
+        for (int y = 0; y < out.height; ++y)
+        {
+            auto* pixel = reinterpret_cast<juce::PixelARGB*> (out.getLinePointer (y));
+            for (int x = 0; x < out.width; ++x)
+                if (const int a = sideways[(size_t) x] * upright[(size_t) y]; a < 65536) pixel[x].multiplyAlpha (a >> 8);
+        }
     }
     /** The path as shapes to fill: a soft band, and dots with round ends, 1 long and 5 apart. */
     void shapePath()
@@ -1488,7 +1495,7 @@ class BlendView : public View
 {
 public:
     explicit BlendView (Services& s)
-        : model (s), map (model), path (model, map), on (s, ids::blend ("on"), ivory()), random ("Random", [this] { map.setDrawing (false); model.randomise(); })
+        : model (s), silk (s.getProcessor(), Silk::Page::blend, *this), map (model), path (model, map), on (s, ids::blend ("on"), ivory()), random ("Random", [this] { map.setDrawing (false); model.randomise(); })
     {
         setOpaque (true);
         addAndMakeVisible (map);
@@ -1531,6 +1538,8 @@ public:
         const auto shares = model.getShares();
         for (size_t i = 0; i < cards.size(); ++i) cards[i]->tick (dt, shares[i]);
         path.tick (dt);
+        silk.setShares (shares);
+        if (silk.tick (dt)) repaint (silk.getArea());
     }
     void visibilityChanged() override { if (! isVisible()) map.setDrawing (false); }
     void paintStill (juce::Graphics& g) override
@@ -1540,16 +1549,13 @@ public:
             g.addTransform (juce::AffineTransform::translation (0.0f, -44.0f));
             window (g, { 0.0f, 0.0f, 1280.0f, 800.0f });
         }
-        panel (g, path.getBounds().toFloat());
-        for (int i = 0; i < kNumSources; ++i)
-        {
-            const juce::Rectangle<float> r (948.0f, 6.0f + 151.5f * (float) i, 320.0f, 145.5f);
-            panel (g, r);
-            titleStrip (g, r);
-        }
+        silk.paintSheet (g);
     }
+    void paintLive (juce::Graphics& g) override { silk.paint (g); }
+    juce::Rectangle<int> getCovered() const override { return silk.getArea(); }
 private:
     Model model;
+    Silk silk;
     Map map;
     PathPanel path;
     std::vector<std::unique_ptr<Card>> cards;
