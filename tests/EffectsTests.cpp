@@ -2068,6 +2068,122 @@ static test::Suite awake ("effects: a short sound is not slept over, however wet
         }
 });
 
+static test::Suite rested ("effects: what was played before a rest is forgotten by the next note", []
+{
+    const double fs = 48000.0;
+    Sound tick (96000, 0.0f);
+    for (size_t i = 0; i < 240; ++i) tick[i] = 0.001f * (float) std::sin (0.06 * (double) i);
+    const auto loud = chord ({ 110.0, 164.8, 220.0 }, 2.0, fs, -12.0f);
+    using Turn = std::function<void (Rig&)>;
+    /** What the next sound gives, with and without something loud before the rest, and what is turned in the rest. */
+    auto next = [&] (const Turn& before, const Turn& meanwhile, const Sound& x, bool played)
+    {
+        auto z = std::make_unique<Rig>();
+        before (*z);
+        z->play (played ? loud : Sound (loud.size(), 0.0f));
+        for (int k = 0; k < 400 && ! z->fx.isSilent(); ++k) z->silence (0.1);
+        test::check (z->fx.isSilent(), "at rest");
+        meanwhile (*z);
+        const size_t from = z->size();
+        z->play (x);
+        return Sound (z->l.begin() + (long) from, z->l.end());
+    };
+    auto same = [&] (const juce::String& what, const Turn& before, const Turn& meanwhile, const Sound& x)
+    {
+        const float with = dbOf (test::peak (next (before, meanwhile, x, true))), without = dbOf (test::peak (next (before, meanwhile, x, false)));
+        test::check (std::abs (with - without) < 1.0f, what + ": " + text (with) + " dB with something before the rest, " + text (without) + " without");
+    };
+    for (auto type : allDelays)
+        same (juce::String ("echoes on a ") + delayNames[(int) type] + " that was not in the mix",
+              [type] (Rig& z) { z.on (Fx::delay); z.s.delayType = type; z.s.delaySync = false; z[delayTime] = 375.0f; z[delayFeedback] = 40.0f; z[delayMix] = 0.0f; },
+              [] (Rig& z) { z[delayMix] = 45.0f; }, tick);
+    same ("a room that has become Bloom",
+          [] (Rig& z) { z.on (Fx::reverb); z.s.reverbType = (int) ReverbType::room; z[reverbDecay] = 0.3f; z[reverbMix] = 40.0f; },
+          [] (Rig& z) { z.s.reverbType = (int) ReverbType::bloom; z[reverbDecay] = 3.0f; z[reverbSize] = 100.0f; }, tick);
+
+    // what follows the loudness: 23 dB softer than before
+    const auto soft = sine (220.0, 1.0, fs, 0.02f);
+    auto follows = [&] (const juce::String& what, const Turn& before)
+    {
+        const float with = test::rmsDb (next (before, [] (Rig&) {}, soft, true)), without = test::rmsDb (next (before, [] (Rig&) {}, soft, false));
+        test::check (std::abs (with - without) < 0.5f, what + ": " + text (with) + " dB after something loud, " + text (without) + " without");
+    };
+    follows ("a ducked reverb", [] (Rig& z) { z.on (Fx::reverb); z[reverbMix] = 100.0f; z[reverbDecay] = 1.0f; z[reverbDuck] = 100.0f; });
+    for (float release : { 100.0f, 250.0f })
+    {
+        Rig z;
+        z.on (Fx::comp);
+        z[compAmount] = 100.0f;
+        z[compRelease] = release;
+        z.play (loud);
+        test::check (z.fx.compGainDb.load() < -2.0f, "the compressor holds the chord");
+        while (! z.fx.isSilent()) z.silence (0.01);
+        test::check (juce::exactlyEqual (z.fx.compGainDb.load(), 0.0f), "at rest it takes nothing away: " + text (z.fx.compGainDb.load(), 2) + " dB");
+    }
+});
+
+static test::Suite wakes ("effects: nothing ticks when it wakes", []
+{
+    for (double fs : { 44100.0, 48000.0, 192000.0 })
+        for (float mix : { 25.0f, 100.0f })
+        {
+            Rig z (fs);
+            z.on (Fx::delay).s.delayType = DelayType::bucket;
+            z[delayMix] = mix;
+            z.play (noise (0.5, fs, 2.0e-5f));
+            test::check (test::peak (z.l) < 1.0e-4f, "a bucket delay at " + text ((float) fs, 0) + " Hz, mix " + text (mix, 0) + ": " + text (dbOf (test::peak (z.l))) + " dB");
+        }
+    for (int type = 0; type < 7; ++type)
+        for (float amount : { 0.0f, 35.0f, 100.0f })
+            for (bool played : { false, true })
+            {
+                Rig z;
+                z.on (Fx::drive).s.driveType = (DriveType) type;
+                z[driveAmount] = amount;
+                if (played) z.play (chord ({ 110.0, 164.8 }, 0.5, z.fs, -12.0f));
+                z.silence (3.0);
+                const size_t from = z.size();
+                z.play (sine (220.0, 0.2, z.fs, 1.0e-5f));
+                const float top = dbOf (test::peak (Sound (z.l.begin() + (long) from, z.l.end())));
+                test::check (top < -72.0f, juce::String (driveNames[type]) + " at " + text (amount, 0) + (played ? " after a chord: " : ": ") + text (top) + " dB");
+            }
+});
+
+static test::Suite cloudTail ("effects: the cloud is over when it says so", []
+{
+    for (float time : { 375.0f, 1500.0f })
+    {
+        Rig z;
+        z.on (Fx::delay).s.delayType = DelayType::cloud;
+        z.s.delaySync = false;
+        z[delayTime] = time;
+        z[delayFeedback] = 0.0f;
+        z[delayMix] = 45.0f;
+        z.s.base = z.v;                                             // the tail is told from the knobs
+        z.play (chord ({ 220.0, 330.0 }, 2.0, z.fs, -20.0f));
+        z.silence (z.fx.getTailSeconds (z.s));
+        const size_t from = z.size();
+        z.silence (2.0);
+        const float left = dbOf (test::peak (Sound (z.l.begin() + (long) from, z.l.end())));
+        test::check (left < -80.0f, text (time, 0) + " ms: " + text (left) + " dB behind the tail");
+    }
+});
+
+static test::Suite slowRates ("effects: every effect works at the rates a host may only test with", []
+{
+    for (double fs : { 8000.0, 11025.0, 16000.0, 22050.0 })
+        for (int f = 0; f < kNumFx; ++f)
+        {
+            Rig z (fs);
+            z.on ((Fx) f);
+            z[widthWidth] = 160.0f;
+            z.play (chord ({ 220.0, 330.0 }, 1.0, fs, -14.0f));
+            float sum = 0.0f;
+            for (float x : z.l) sum += std::abs (x);
+            test::check (std::isfinite (sum) && test::peak (z.l) < 4.0f, fxNames()[f] + " at " + text ((float) fs, 0) + " Hz");
+        }
+});
+
 static test::Suite allocates ("effects: allocates nothing", []
 {
     for (double fs : { 48000.0, 192000.0 })

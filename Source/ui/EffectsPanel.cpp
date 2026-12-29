@@ -272,7 +272,7 @@ void drawGlow (juce::Graphics& g, juce::Rectangle<float> r, const Scene& s, floa
     for (int i = 0; i < 24; ++i)
     {
         const float radius = first + step * (float) i, far = radius / room.y;
-        const float kept = std::pow (1.0f - fade, (halo ? 1.8f : 0.7f) * (float) i) * ducked (s.v[5], 0.35f * (float) i), a = kept * (halo ? (i == 0 ? 1.0f : 0.55f) : 1.0f - 0.5f * far);
+        const float kept = std::pow (juce::jmax (0.0f, 1.0f - fade), (halo ? 1.8f : 0.7f) * (float) i) * ducked (s.v[5], 0.35f * (float) i), a = kept * (halo ? (i == 0 ? 1.0f : 0.55f) : 1.0f - 0.5f * far);
         if (a < 0.07f || radius > last) break;
         juce::Path p;
         p.addEllipse (juce::Rectangle<float> (radius * (halo ? 2.0f : 2.7f), radius * (halo ? 2.0f : 1.05f)).withCentre (from));

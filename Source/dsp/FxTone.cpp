@@ -269,7 +269,7 @@ public:
         }
         if (colour.from > 0.0f || colour.to > 0.0f) addColour (l, r, at, n);
     }
-    void skip (int n) noexcept override { const float left = 1.0f - std::min (1.0f, 0.5f * releaseShare * (float) n); reduction *= left; held *= left; }
+    void sleep() noexcept override { reduction = held = 0.0f; gainDb.store (0.0f, std::memory_order_relaxed); }
     int memory() const noexcept override { return (int) ((0.05 + 0.006 * lastRelease) * fs); }
 
 private:
@@ -322,8 +322,8 @@ public:
         fs = sampleRate;
         rate = kCell / fs;
         share = 1.0 - std::exp (-kCell / (0.06 * fs));
-        for (size_t k = 0; k < numTurns; ++k) places[k] = std::tan (sd::kPi * 420.0 * std::exp2 ((double) k) / fs);
-        top = sd::BiquadCoeffs::design (sd::BiquadType::highShelf, fs, 6000.0, 0.6, -7.0);
+        for (size_t k = 0; k < numTurns; ++k) places[k] = std::tan (sd::kPi * std::min (420.0 * std::exp2 ((double) k), 0.45 * fs) / fs);
+        top = sd::BiquadCoeffs::design (sd::BiquadType::highShelf, fs, std::min (6000.0, 0.45 * fs), 0.6, -7.0);
         lastCorner = 0.0;
         begin();
     }

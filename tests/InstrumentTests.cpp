@@ -594,6 +594,31 @@ namespace
         return { best / 300.0 * 100.0, work / 0.3 };
     }
 }
+static test::Suite atRest ("instrument: what is turned while nothing sounds holds from the first sample of the next note", []
+{
+    auto begins = [] (int block, int late, bool turnedAtRest)
+    {
+        Player r;
+        r.content (0, SourceType::wavetable, "Basic Shapes");
+        auto turn = [&r] { r.set (ids::fx (Fx::eq, "on"), 1.0f); r.set (ids::fx (Fx::eq, "lowgain"), 12.0f); r.set (ids::fx (Fx::eq, "lowfreq"), 800.0f); };
+        if (! turnedAtRest) turn();
+        const auto second = (std::int64_t) (block * (4 * 48000 / block));              // at the beginning of a block
+        r.events.push_back ({ 0, juce::MidiMessage::noteOn (1, 48, 0.8f) });
+        r.events.push_back ({ 9600 + late, juce::MidiMessage::noteOff (1, 48) });
+        r.events.push_back ({ second, juce::MidiMessage::noteOn (1, 48, 0.8f) });
+        r.play ((double) (second - 40 * block) / 48000.0, block);
+        if (turnedAtRest) turn();
+        r.play (0.05 + 40.0 * block / 48000.0, block);
+        return test::rmsDb (std::vector<float> (r.left.begin() + (long) second, r.left.begin() + (long) second + 480));
+    };
+    for (int block : { 512, 441, 100, 33 })
+        for (int late : { 0, 17 })
+        {
+            const float at = begins (block, late, true), always = begins (block, late, false);
+            test::check (std::abs (at - always) < 0.2f, "blocks of " + juce::String (block) + ", key up " + juce::String (late) + " later: the note begins with " + str (at, 1) + " dB, " + str (always, 1) + " if it was turned before");
+        }
+});
+
 static test::Suite costs ("instrument: what it costs", []
 {
     auto say = [] (const juce::String& what, Cost c) { std::cout << "  " << what << ": " << str (c.percent) << " % of a core, " << juce::roundToInt (c.work) << " million instructions a second" << std::endl; return c; };

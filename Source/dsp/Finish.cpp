@@ -277,7 +277,7 @@ struct Finish::Impl
             at = 0;
             quiet = loudest < kQuiet ? quiet + kCell : 0;
             loudest = 0.0f;
-            if (quiet > memory) { forget(); peak = 0.0f; return; }
+            if (quiet > memory) { forget(); peak = 0.0f; process (l + i, r + i, n - i, warmth); return; }     // the next note may begin in the rest
         }
     }
 

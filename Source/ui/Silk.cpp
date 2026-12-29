@@ -292,11 +292,13 @@ bool Silk::tick (double dt)
             changing = changing || std::abs (value - before) > 0.01f;
         };
         go (v.shown, wishFor (v), 6.0f, 6.0f);
-        // the sub has no level of its own to look at: it goes with the loudest of the others
         float peak = 0.0f;
-        for (size_t s = 0; s < (size_t) kNumSources; ++s)
-            if ((int) s == v.source || v.source == kSub)
-                peak = juce::jmax (peak, feedback.sourceLevel[s].load (std::memory_order_relaxed), feedback.sourceLevelRight[s].load (std::memory_order_relaxed));
+        if (v.source == kSub)                                   // a sine: as loud as its envelope and its knob say
+        {
+            for (auto& voice : feedback.voices) peak = juce::jmax (peak, voice.level.load (std::memory_order_relaxed));
+            peak *= feedback.values[(size_t) target::subLevel].load (std::memory_order_relaxed);
+        }
+        else peak = juce::jmax (feedback.sourceLevel[(size_t) v.source].load (std::memory_order_relaxed), feedback.sourceLevelRight[(size_t) v.source].load (std::memory_order_relaxed));
         go (v.loud, Presence::heightOf (LiveSound::scale (0.3f * peak * peak)), 7.0f, 1.6f);
         if (v.loud > 0.0f) { v.turn = std::fmod (v.turn + step * kTau / kPeriod * 1.5f * v.loud, kTau); moves = moves || v.shown > 0.0f; }
         else v.turn = 0.0f;

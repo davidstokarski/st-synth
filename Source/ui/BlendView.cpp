@@ -812,17 +812,19 @@ private:
             const juce::Image::BitmapData to (ground, juce::Image::BitmapData::writeOnly);
             for (int y = 0; y < to.height; ++y) std::memcpy (to.getLinePointer (y), from.getLinePointer (y), (size_t) to.width * (size_t) to.pixelStride);
         }
-        juce::Graphics g (ground);
-        g.addTransform (juce::AffineTransform::scale (scale));
         if (lit < 1.0f)
         {
+            juce::Graphics g (ground);
+            g.addTransform (juce::AffineTransform::scale (scale));
             g.setColour (st::Theme::get().bg0);
             g.fillRect (all);
             g.setOpacity (0.5f + 0.5f * lit);
             g.drawImageTransformed (land, juce::AffineTransform::scale (kMapW / (float) land.getWidth(), kMapH / (float) land.getHeight()));
         }
-        paintPath (g);
         dissolve();
+        juce::Graphics g (ground);                              // its handles can be dragged up to the edge, so they stay bright there
+        g.addTransform (juce::AffineTransform::scale (scale));
+        paintPath (g);
     }
     /** Towards its edges the map goes over into the sheet it lies on. */
     void dissolve()

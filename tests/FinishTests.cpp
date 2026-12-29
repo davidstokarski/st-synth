@@ -391,6 +391,32 @@ static test::Suite sizes ("finish: the block size makes no difference", []
     }
 });
 
+static test::Suite gaps ("finish: a note right behind the rest is treated like any other", []
+{
+    const double fs = 48000.0;
+    const auto note = saws ({ 110.0, 164.8 }, 0.05, fs, -12.0f);
+    Rig one (fs, 0.35f);
+    one.play (note, note, { 32 });
+    int silence = 0;                                                                // until it falls asleep
+    for (; ! one.finish.isSilent() && silence < 48000; ++silence) one.play (Sound (1, 0.0f), Sound (1, 0.0f), { 1 });
+    test::check (one.finish.isSilent(), "it falls asleep");
+    for (int more : { -40, -3, 0, 1, 5, 20, 31, 33, 60, 120, 250 })
+    {
+        Sound x = note;
+        x.insert (x.end(), (size_t) (silence + more), 0.0f);
+        x.insert (x.end(), note.begin(), note.end());
+        Rig small (fs, 0.35f);
+        small.play (x, x, { 32 });
+        for (int block : { 64, 256, 512, 2048 })
+        {
+            Rig large (fs, 0.35f);
+            large.play (x, x, { block });
+            const float apart = dbOf (test::peak (minus (small.l, large.l)));
+            test::check (apart < -120.0f, juce::String (more) + " samples behind it, blocks of " + juce::String (block) + ": " + text (apart) + " dB apart");
+        }
+    }
+});
+
 static test::Suite rests ("finish: rests when nothing sounds, and wakes as it was", []
 {
     const double fs = 48000.0;

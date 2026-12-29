@@ -78,6 +78,7 @@ public:
         for (auto* x : { in[0], in[1], out[0], out[1] }) std::fill (x, x + kCell, 0.0f);
         quiet = 0;
     }
+    void sleep() noexcept override { reset(); }
     void aim (const Scene& s, bool jump) noexcept override
     {
         auto goal = [&s] (target::FxT t) { return s.goal[(size_t) t]; };

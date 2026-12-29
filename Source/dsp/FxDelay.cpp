@@ -307,9 +307,9 @@ public:
             yields[c].run (x[c], n, 0.8f);
         }
         toPairs (x[0], x[1], y, n);
-        Section::run (out, y, n);
         const Double2 rest = sd::pair ((double) kLean / std::sqrt (1.0 + (double) (kLean * kLean) / 0.64));
-        for (int i = 0; i < n; ++i) y[i] = y[i] - rest;
+        for (int i = 0; i < n; ++i) y[i] = y[i] - rest;         // in front of the filters: they would begin with a step
+        Section::run (out, y, n);
         fromPairs (y, x[0], x[1], n);
         after.add (x[0], x[1], n);
         for (int c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) x[c][i] *= open.at (at + i);
@@ -435,7 +435,9 @@ public:
         playing.prepare (r, 0.004, 0.06);
         reset();
     }
-    void reset() noexcept override
+    void reset() noexcept override { sleep(); unsteady.reset(); }
+    /** With nothing of it in the mix the tape is still full of echoes. The machine stays where it is in its turns. */
+    void sleep() noexcept override
     {
         tape.clear();
         tapePass.reset();
@@ -446,7 +448,6 @@ public:
         for (auto& t : tones) t = {};
         for (auto& h : highs) h.reset();
         turned = 0.0;
-        unsteady.reset();
         playing.reset();
         usual = 0.0f;
         stepsBack = 0.0f;

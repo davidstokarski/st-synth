@@ -45,6 +45,8 @@ public:
     virtual void run (float* left, float* right, int at, int n) noexcept = 0;
     /** The same with silence in and nobody listening: only what turns on its own goes on turning. */
     virtual void skip (int) noexcept {}
+    /** It has fallen asleep: what the next sound must not hear is to be forgotten. */
+    virtual void sleep() noexcept {}
     /** Samples for which a sound can be inside without being heard: it is over when in and out have been quiet for longer. */
     virtual int memory() const noexcept = 0;
 };

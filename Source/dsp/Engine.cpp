@@ -686,7 +686,7 @@ struct Engine::Impl
         }
         const float gain = outputGain (globals), gainRight = juce::exactlyEqual (outRight, globals[(size_t) target::outGain]) ? gain : st::dsp::dbToGain (outRight);
         if (outGain[0] < 0.0f) outGain = { gain, gainRight };       // nothing to glide from
-        if (! sounds && effects.isSilent() && finish.isSilent()) { outGain = { gain, gainRight }; return; }
+        if (! sounds && effects.isSilent() && finish.isSilent()) { effects.rest(); outGain = { gain, gainRight }; return; }
 
         auto here = *transport;
         here.beat = beatAt (at);
@@ -769,6 +769,7 @@ struct Engine::Impl
             planned = false;
             clock += n;
             outGain.fill (outputGain (knobs.base));
+            effects.rest();
             publishSilence();
             return;
         }

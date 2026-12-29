@@ -232,7 +232,7 @@ struct Effects::Impl
             }
             p.peak = std::max (p.peak, before);
             p.quiet = std::max (inside, before) < kQuiet ? std::min (p.quiet + n, 1 << 30) : 0;
-            if (p.quiet > p.unit->memory()) p.asleep = true;
+            if (p.quiet > p.unit->memory()) { p.asleep = true; p.unit->sleep(); }
         }
     }
 
@@ -309,6 +309,8 @@ void Effects::process (float* l, float* r, int n, const Settings& s, const Value
     impl->process (l, r, n, s, v, t);
 }
 
+void Effects::rest() noexcept { impl->at = 0; impl->loudest = 0.0f; }
+
 bool Effects::isSilent() const noexcept
 {
     // (the meters, too, have to have come down: after this nobody may call process() for a while)
@@ -326,6 +328,7 @@ double Effects::getTailSeconds (const Settings& s) const noexcept
     {
         const double back = juce::jlimit (0.0, 0.995, value (target::delayFeedback) * 0.01);
         const double t = delaySeconds (s.delaySync, divisionBeats (s.delayDivision), impl->bpm.load (std::memory_order_relaxed), value (target::delayTime));
+        if (s.delayType == DelayType::cloud) tail += 0.02 + 0.45 * std::min (0.51, t);      // its stages ring on after the beat
         tail += t * (back > 0.001 ? 1.0 + std::log (0.001) / std::log (back) : 1.0);        // 60 dB
     }
     if (s.fxOn[(size_t) Fx::reverb]) tail += 1.15 * value (target::reverbDecay) + 0.001 * value (target::reverbPredelay) + Space::onset (s.reverbType);

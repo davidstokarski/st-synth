@@ -335,6 +335,12 @@ public:
             const float voices = v.voices.at (amount) - sag + 0.4f * drift[c] * std::min (1.0f, 4.0f * amount), resting = v.lean + glow * (1.0f + 0.2f * drift[c]);
             push[c].aim (sd::dbToGain (voices), jump);
             lean[c].aim (resting, jump);
+            if (jump)                                           // it rests there already
+            {
+                bend[c].run (Curves::get().voices[t], resting);
+                bend[c].restore.held = restore[c].held = curveAt (type, resting);
+                if (type == DriveType::fold) last[c] = resting;
+            }
             rest[c].aim (curveAt (type, resting), jump);
             level[c].aim (sd::dbToGain (Levels::behind (tables.voices[t], voices, h.voiceLevel) + felt), jump);
             roofShare[c].aim ((float) poleShare (v.roof.at (amount) * (1.0f + 0.05f * drift[c]), fs * factor), jump);

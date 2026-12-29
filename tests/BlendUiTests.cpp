@@ -223,6 +223,33 @@ static test::Suite path ("Blend: path", []
     w.once ("the still point", [&] { stroke (w.map(), { at (w.p.patch.getPath().points[0]), at (0.5f, 0.5f) }); }, [&] { test::check (near (w.p.patch.getPath().points[0].x, 0.5f, 0.002f), "it is in the middle"); });
 });
 
+static test::Suite brightEdges ("Blend: a path is as bright at the edge of the map as in its middle", []
+{
+    Page w;
+    test::set (w.p, ids::blend ("path"), (float) (int) PathType::drawn);
+    test::set (w.p, ids::blend ("smooth"), 0.0f);
+    PathData drawn;
+    for (const auto point : { MapPoint { 0.02f, 0.5f }, MapPoint { 0.5f, 0.03f }, MapPoint { 0.98f, 0.5f }, MapPoint { 0.5f, 0.97f }, MapPoint { 0.4f, 0.5f } }) drawn.points[(size_t) drawn.count++] = point;
+    w.p.patch.setPath (drawn);
+    w.settle();
+    auto& map = w.map();
+    const auto image = w.ed->createComponentSnapshot (w.ed->getLocalBounds(), true, 2.0f);
+    std::vector<float> bright;                                                      // the ring of each handle
+    for (int i = 0; i < drawn.count; ++i)
+    {
+        const auto at = w.ed->getLocalPoint (&map, juce::Point<float> (drawn.points[(size_t) i].x * (float) map.getWidth(), drawn.points[(size_t) i].y * (float) map.getHeight())) * 2.0f;
+        float most = 0.0f;
+        for (int a = 0; a < 64; ++a)
+            for (float r : { 6.5f, 7.0f, 7.5f })
+            {
+                const float turn = (float) a / 64.0f * juce::MathConstants<float>::twoPi;
+                most = juce::jmax (most, image.getPixelAt ((int) (at.x + r * std::cos (turn)), (int) (at.y + r * std::sin (turn))).getPerceivedBrightness());
+            }
+        bright.push_back (most);
+    }
+    for (size_t i = 0; i + 1 < bright.size(); ++i) test::check (bright[i] > bright.back() - 0.05f, "point " + juce::String (i + 1) + ": " + juce::String (bright[i], 2) + ", in the middle " + juce::String (bright.back(), 2));
+});
+
 static test::Suite draw ("Blend: draw", []
 {
     Page w;

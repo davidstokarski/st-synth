@@ -68,6 +68,24 @@ int largestDifference (const juce::Image& a, const juce::Image& b, juce::Rectang
     return most;
 }
 
+test::Suite subAlone ("silk: the sub's veil moves with the sub, whatever else is on", []
+{
+    Sheet s;
+    for (int i = 0; i < kNumSources; ++i) test::set (s.p, ids::source (i, "on"), 0.0f);
+    test::set (s.p, ids::sub ("on"), 1.0f);
+    test::set (s.p, ids::sub ("route"), (float) (int) Route::filter1);
+    auto& feedback = s.p.engine.feedback;
+    feedback.values[(size_t) target::subLevel] = 1.0f;
+    s.run (3.0);
+    check (s.run (1.0) == 0, "no pictures without sound");
+    feedback.voices[0].level = 0.8f;
+    const int sounding = s.run (2.0);
+    check (sounding > 15 && sounding < 45, juce::String (sounding) + " pictures in two seconds of sound");
+    feedback.values[(size_t) target::subLevel] = 0.0f;
+    s.run (6.0);
+    check (s.run (1.0) == 0, "turned down it rests, though the note is held");
+});
+
 test::Suite routes ("silk: the veils hang where the sound goes", []
 {
     Sheet s;

@@ -810,7 +810,9 @@ static test::Suite typeMenus ("Gestures: the types of the effects in their menus
 
 static test::Suite restingRoutes ("Gestures: the matrix says which routes nobody hears", []
 {
-    Win w;
+    Win w (0);                                                      // without routes of its own
+    w.p.patch.setRoute ({ srcMacro, target::fx (target::chorusDepth), 0.3f, false, true });
+    test::set (w.p, ids::fx (Fx::chorus, "on"), 1.0f);
     w.ed->showMatrix();
     w.settle();
     const auto routes = w.p.patch.getRoutes();

@@ -22,6 +22,8 @@ public:
     /** True once nothing rings any more and the meters are down: process() can then be left out until there is sound again. What has
         changed meanwhile holds at once. */
     bool isSilent() const noexcept;
+    /** Instead of process() while isSilent(): the next sound begins a cell of its own. */
+    void rest() noexcept;
     /** Pictures, any thread: peak level (0..1) behind each effect (by Fx), and the compressor's gain change in dB. */
     std::array<std::atomic<float>, kNumFx> level {};
     std::atomic<float> compGainDb { 0.0f };          // what it takes away (0 or below), without the makeup
