@@ -152,6 +152,9 @@ void text (juce::Graphics& g, const juce::String& s, float x, float baseline, fl
     else                 line.addLineOfText (font (em, w), s, 0.0f, 0.0f);
     if (a != Anchor::left) x -= line.getBoundingBox (0, -1, true).getWidth() * (a == Anchor::centre ? 0.5f : 1.0f);
     g.setColour (c);
+   #if ! JUCE_MAC
+    baseline -= 0.01f;                                      // letters stand on whole pixels there: half a one is always rounded the same way, also in a picture
+   #endif
     line.draw (g, juce::AffineTransform::translation (x, baseline));
 }
 float captioned (juce::Graphics& g, const juce::String& caption, const juce::String& value, float x, float baseline, float em, Colour c)
