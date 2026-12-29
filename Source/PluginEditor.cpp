@@ -268,8 +268,6 @@ void StSynthEditor::dragOperationEnded (const juce::DragAndDropTarget::SourceDet
 bool StSynthEditor::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey && popover != nullptr) { closePopover(); return true; }
-    // Linux names a letter pressed without Shift by its small one, and the shell looks for the capitals of Undo and Redo
-    if (const int code = k.getKeyCode(); code >= 'a' && code <= 'z') return EditorBase::keyPressed ({ code - 'a' + 'A', k.getModifiers(), k.getTextCharacter() });
     return EditorBase::keyPressed (k);
 }
 bool StSynthEditor::keyStateChanged (bool)
