@@ -34,21 +34,24 @@ file(GLOB_RECURSE STSYNTH_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/Source/*.h")
 
 option(STSYNTH_DEV "Only the test tool, without the plug-in formats (quick to build)" OFF)
-if(NOT STSYNTH_DEV)
-    # A polyphonic synthesiser: an instrument (MIDI in, stereo out), AU type "aumu".
-    st_add_plugin(STSynth
-        PRODUCT_NAME    "ST Synth"
-        PLUGIN_CODE     Stsy
-        VERSION         ${PROJECT_VERSION}
-        BUNDLE_SUFFIX   stsynth
-        IS_SYNTH
-        VST3_CATEGORIES Instrument Synth
-        SOURCES         ${STSYNTH_SOURCES})
-
-    target_include_directories(STSynth PRIVATE "${CMAKE_CURRENT_LIST_DIR}/Source")
+if(STSYNTH_DEV)
+    add_subdirectory(tests)
+    return()
 endif()
 
+# A polyphonic synthesiser: an instrument (MIDI in, stereo out), AU type "aumu". The scripts of st-shell look for this line, not indented.
+st_add_plugin(STSynth
+    PRODUCT_NAME    "ST Synth"
+    PLUGIN_CODE     Stsy
+    VERSION         ${PROJECT_VERSION}
+    BUNDLE_SUFFIX   stsynth
+    IS_SYNTH
+    VST3_CATEGORIES Instrument Synth
+    SOURCES         ${STSYNTH_SOURCES})
+
+target_include_directories(STSynth PRIVATE "${CMAKE_CURRENT_LIST_DIR}/Source")
+
 option(STSYNTH_BUILD_TESTS "Build the whole-plugin test tool" OFF)
-if(STSYNTH_BUILD_TESTS OR STSYNTH_DEV)
+if(STSYNTH_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
