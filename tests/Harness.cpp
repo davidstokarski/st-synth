@@ -1,11 +1,11 @@
 #include "Harness.h"
 #include <st_shell/testing/st_load.h>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #if JUCE_MAC
  #include <filesystem>
  #include <unistd.h>
-#endif
-#if ! JUCE_WINDOWS
- #include <time.h>
 #endif
 
 namespace test
@@ -122,13 +122,8 @@ float bandDb (const std::vector<float>& x, double lo, double hi, double fs, size
 }
 double threadMs()
 {
-   #if JUCE_WINDOWS
-    return juce::Time::getMillisecondCounterHiRes();
-   #else
-    timespec t {};
-    clock_gettime (CLOCK_THREAD_CPUTIME_ID, &t);
-    return 1000.0 * (double) t.tv_sec + 1.0e-6 * (double) t.tv_nsec;
-   #endif
+    static const double slack = st::paintTimeSlack();           // every limit is one for a computer people work on
+    return 1000.0 * st::cputime::thread() / slack;
 }
 
 double millionInstructions() { return 1.0e-6 * st::cputime::instructions(); }
@@ -200,6 +195,35 @@ namespace
     };
     juce::JUCEApplicationBase* createApp() { return new SnapshotApp(); }
 }
+/** All suites, shared out among as many copies of this program as run at the same time. They have a message thread each. */
+static int runInParts (int copies)
+{
+    const int parts = juce::jmin (4 * copies, (int) suites().size());
+    std::atomic<int> next { 0 };
+    std::mutex printing;
+    int ran = 0;
+    auto work = [&]
+    {
+        for (int k = next++; k < parts; k = next++)
+        {
+            juce::ChildProcess copy;
+            juce::String said;
+            if (copy.start (juce::StringArray { juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName(), "--part", juce::String (k) + "/" + juce::String (parts) }))
+                said = copy.readAllProcessOutput();
+            // "ALL PASSED (3 suites, 120 checks, 0 failures)"; one that has crashed does not get as far as that
+            const auto end = said.trimEnd().fromLastOccurrenceOf ("\n", false, false);
+            const auto numbers = juce::StringArray::fromTokens (end.fromFirstOccurrenceOf ("(", false, false), " ", "");
+            const std::lock_guard<std::mutex> lock (printing);
+            std::cout << said.upToLastOccurrenceOf (end, false, false);
+            if (numbers.size() == 6) { ran += numbers[0].getIntValue(); passed += numbers[2].getIntValue(); failed += numbers[4].getIntValue(); }
+            else { ++failed; std::cout << end << "\n  FAILED: part " << k << " of " << parts << " ended early, in the last suite named above" << std::endl; }
+        }
+    };
+    std::vector<std::thread> threads;
+    for (int i = 0; i < copies; ++i) threads.emplace_back (work);
+    for (auto& t : threads) t.join();
+    return ran;
+}
 void pumpUntilReady (StSynthProcessor& p) { for (int i = 0; i < 200 && ! p.library.isReady(); ++i) st::pumpMessages (0.02); }
 
 static int run (int argc, char** argv)
@@ -219,10 +243,13 @@ static int run (int argc, char** argv)
     if (args.contains ("--film")) return film (juce::File::getCurrentWorkingDirectory().getChildFile (value ("--film")), args);
     if (args.contains ("--load")) { test::InitSynth p; return st::runLoadTool (p, args); }
     const auto only = juce::StringArray::fromTokens (value ("--only"), ",", "");
-    int ran = 0;
-    for (auto& s : suites())
+    const auto part = juce::StringArray::fromTokens (value ("--part"), "/", "");
+    int ran = 0, index = 0;
+    const int copies = juce::jmax (1, value ("--jobs").isNotEmpty() ? value ("--jobs").getIntValue() : juce::SystemStats::getNumCpus() * 3 / 4);
+    if (only.isEmpty() && part.isEmpty() && copies > 1) ran = runInParts (copies);
+    else for (auto& s : suites())
     {
-        bool wanted = only.isEmpty();
+        bool wanted = only.isEmpty() && (part.size() != 2 || index++ % part[1].getIntValue() == part[0].getIntValue());
         for (auto& o : only) wanted = wanted || s.name.containsIgnoreCase (o);
         if (! wanted) continue;
         ++ran;

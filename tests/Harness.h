@@ -4,7 +4,7 @@
 #include <st_shell/testing/st_test_app.h>
 #include <iostream>
 
-// StSynthPluginTests                    runs every suite
+// StSynthPluginTests [--jobs <n>]       runs every suite, shared out among n copies of itself (three quarters of the cores)
 //   --list | --only <text>[,<text>...]
 //   --snapshot <dir> [--shot <text>]    renders the window's states to PNG (2x)
 //   --render <dir> [--preset <text>] [--set "id=value,..."]    plays presets (name or category contains the text), with these parameters changed

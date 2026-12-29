@@ -1,7 +1,30 @@
-# Whole-plugin tests.  StSynthPluginTests [--list] [--only a,b] [--snapshot <dir> [--shot text]] [--render <dir> [--preset text]] [--load]  (see Harness.h)
+# Whole-plugin tests.  StSynthPluginTests [--jobs n] [--list] [--only a,b] [--snapshot <dir> [--shot text]] [--render <dir> [--preset text]] [--load]  (see Harness.h)
 #
 # STSYNTH_DEV=ON (the default for this folder on its own) builds only this tool, without the plug-in formats: JUCE and st_shell
 # come from one static library that can be shared between build folders (STSYNTH_BASE_LIB=<path to libstsynth_base.a>).
+file(GLOB STSYNTH_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/*.h")
+list(FILTER STSYNTH_TESTS EXCLUDE REGEX "base\\.cpp$")
+
+# With the plug-in, it is linked with the plug-in's own code: what ships is what is tested.
+if(NOT STSYNTH_DEV)
+    juce_add_console_app(StSynthPluginTests PRODUCT_NAME "StSynthPluginTests")
+    target_sources(StSynthPluginTests PRIVATE ${STSYNTH_TESTS})
+    target_compile_features(StSynthPluginTests PRIVATE cxx_std_20)
+    target_link_libraries(StSynthPluginTests PRIVATE STSynth)
+    target_include_directories(StSynthPluginTests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../Source" $<TARGET_PROPERTY:STSynth,INCLUDE_DIRECTORIES>)
+    # the plug-in's definitions, except the one the console app sets itself
+    target_compile_definitions(StSynthPluginTests PRIVATE
+        $<FILTER:$<TARGET_PROPERTY:STSynth,COMPILE_DEFINITIONS>,EXCLUDE,^JUCE_STANDALONE_APPLICATION>
+        $<FILTER:$<TARGET_PROPERTY:STSynth,INTERFACE_COMPILE_DEFINITIONS>,EXCLUDE,^JUCE_STANDALONE_APPLICATION>)
+    if(MSVC)
+        target_link_options(StSynthPluginTests PRIVATE /STACK:8388608)      # whole processors live on the tests' stack
+    endif()
+    if(APPLE)
+        target_link_libraries(StSynthPluginTests PRIVATE "-framework AudioToolbox")
+    endif()
+    return()
+endif()
+
 set(STSYNTH_BASE_LIB "" CACHE FILEPATH "A libstsynth_base.a built before; empty = build it here")
 
 set(STSYNTH_JUCE_MODULES juce_audio_utils juce_dsp juce_gui_extra)
@@ -32,8 +55,6 @@ endif()
 
 add_executable(StSynthPluginTests)
 file(GLOB_RECURSE STSYNTH_ALL CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../Source/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/../Source/*.h")
-file(GLOB STSYNTH_TESTS CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/*.cpp" "${CMAKE_CURRENT_LIST_DIR}/*.h")
-list(FILTER STSYNTH_TESTS EXCLUDE REGEX "base\\.cpp$")
 target_sources(StSynthPluginTests PRIVATE ${STSYNTH_ALL} ${STSYNTH_TESTS})
 target_compile_features(StSynthPluginTests PRIVATE cxx_std_20)
 target_include_directories(StSynthPluginTests PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../Source")

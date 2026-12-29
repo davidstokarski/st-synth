@@ -1,12 +1,28 @@
 # ST Synth
 
 A polyphonic synthesiser. Four sources play tables, spectra, grains or recordings side by side, a map blends them while the notes sound,
-and whole chords come from one key. VST3 and AU instrument for macOS (Apple Silicon + Intel). It is part of the ST family, built on
+and whole chords come from one key. VST3 and AU instrument for macOS, VST3 for Windows and Linux. Part of the ST family, built on
 [st-shell](https://github.com/davidstokarski/st-shell).
 
-**Status: version 0.1.0.** The first downloads for macOS, Windows and Linux are being prepared; until then it can be built from source, see below.
-
 ![ST Synth](docs/screenshot.png)
+
+**Download (macOS 11 or later, Apple Silicon + Intel):**
+[ST-Synth-macOS.zip](https://github.com/davidstokarski/st-synth/releases/latest/download/ST-Synth-macOS.zip).
+Copy `ST Synth.vst3` to `~/Library/Audio/Plug-Ins/VST3/` and `ST Synth.component` to `~/Library/Audio/Plug-Ins/Components/`.
+The same folders in `/Library`, for every user of the Mac, work too.
+The builds are ad-hoc signed. If macOS blocks them, run
+`sudo find /Library/Audio/Plug-Ins ~/Library/Audio/Plug-Ins -name "ST Synth.*" -exec xattr -dr com.apple.quarantine {} +`.
+It asks for your Mac password, which stays invisible while you type.
+
+**Download (Windows, 64-bit):**
+[ST-Synth-Windows.zip](https://github.com/davidstokarski/st-synth/releases/latest/download/ST-Synth-Windows.zip).
+On Windows (64-bit, VST3), extract the zip and run `Install.cmd`, or copy `ST Synth.vst3` to
+`C:\Program Files\Common Files\VST3\`. The builds aren't code-signed yet: if Windows warns you, choose More info, then Run anyway.
+
+**Download (Linux, 64-bit):**
+[ST-Synth-Linux.tar.gz](https://github.com/davidstokarski/st-synth/releases/latest/download/ST-Synth-Linux.tar.gz).
+On Linux (64-bit Intel / AMD, VST3; Ubuntu 22.04, Debian 12, Fedora 36 or newer), extract the archive and run `./install.sh`,
+or copy `ST Synth.vst3` to `~/.vst3/`.
 
 ## Quick start
 
@@ -71,7 +87,8 @@ the sound goes: each source's colour runs to the filters it is routed to, and mo
 - **Drawn**: the pencil in a source's picture opens its editor. A wavetable or spectrum is drawn as harmonics, in up to eight frames; a recording
   gets its start, end and loop there. **Follow keys** off, every key plays the same note, the one set beside it.
 - Presets and sessions remember where a file is, not what is in it. If it has moved, the source says so and stays silent.
-- Presets are kept in `~/Library/Audio/Presets/Stokarski Studios/ST Synth/` ("Show presets folder" in the preset list).
+- Presets are kept in `~/Library/Audio/Presets/Stokarski Studios/ST Synth/` ("Show presets folder" in the preset list), on Windows in
+  `%APPDATA%\Stokarski Studios\ST Synth`, on Linux in `~/.config/Stokarski Studios/ST Synth`.
 - Undo covers everything in a patch: knobs, routes, drawings, chords, clips and files. Loading a preset ends that history, so save first, or use
   **A/B** and **Copy**.
 
@@ -102,6 +119,9 @@ auval -v aumu Stsy StAu
 
 Builds are copied to `~/Library/Audio/Plug-Ins/{VST3,Components}`; with `-DST_COPY_AFTER_BUILD=OFF` they stay in `build`.
 
+Windows and Linux are built, tested and packaged on GitHub (`.github/workflows`). Release: `scripts/release.sh`, then the shell's
+`release-windows.sh` and `release-linux.sh` ([RELEASING.md](https://github.com/davidstokarski/st-shell/blob/main/docs/RELEASING.md)).
+
 ## Test
 
 One tool does everything. This builds only the tool, without the plug-in formats:
@@ -109,7 +129,7 @@ One tool does everything. This builds only the tool, without the plug-in formats
 ```bash
 cmake -S . -B build-dev -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTSYNTH_DEV=ON -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake --build build-dev
-build-dev/tests/StSynthPluginTests                                          # every suite, some ten minutes
+build-dev/tests/StSynthPluginTests                                          # every suite, on most of the cores: a few minutes
 build-dev/tests/StSynthPluginTests --list                                   # their names
 build-dev/tests/StSynthPluginTests --only "filter:,Chord pads"              # those whose name contains one of these
 build-dev/tests/StSynthPluginTests --snapshot /tmp/shots --shot home        # pictures of the window

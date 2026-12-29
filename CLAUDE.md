@@ -38,9 +38,15 @@ its lines in `connected.mjs`, the veils in `silk.js`. (`docs/design/*.png` are t
 cmake -S . -B build-dev -G Ninja -DCMAKE_BUILD_TYPE=Release -DSTSYNTH_DEV=ON -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake --build build-dev && build-dev/tests/StSynthPluginTests
 ```
-`build-dev` makes only the test tool, without the plug-in formats. All suites take some ten minutes, half of it "Preset sounds". Options:
+`build-dev` makes only the test tool, without the plug-in formats. All suites take a few minutes, shared out among copies of the tool
+(`--jobs <n>`, three quarters of the cores without it). Options:
 `--list`, `--only "<text>,<text>"` (suites whose name contains one of them), `--snapshot <dir> [--shot <text>]` (PNG at 2x),
 `--render <dir> [--preset <text>]` (WAV, loudness, peak, processor time), `--load` (opens a window),
 `--film <dir> --phrase show --preset "<name>" [--whole]` (plays a phrase and writes the window as frames, contact sheets and a film with
 sound, see `tests/Film.cpp`: the way to look at anything that moves).
 The plug-in itself: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build`, then `auval -v aumu Stsy StAu`.
+
+Windows and Linux: GitHub builds, tests and packages both on every push (`.github/workflows`, with the scripts of `../st-shell`; its docs
+WINDOWS.md, LINUX.md and RELEASING.md say how to look at the results and release). Vector code goes through `core/Simd.h` of the shell:
+Microsoft's compiler has no vector types of its own, so where `SourceParts.h` needs more it brings both versions. With `CI` set, time limits
+in tests are six times as long.
