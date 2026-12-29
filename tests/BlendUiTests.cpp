@@ -140,8 +140,9 @@ static test::Suite hills ("Blend: hills", []
     w.once ("the ring", [&] { w.press ("blend-on"); }, [&] { test::check (w.get (ids::blend ("on")) > 0.5f, "the ring switches the map on"); });
 
     // a hill that lies under the buttons is taken hold of beside them, and they stay free
-    for (auto [place, marker] : { std::pair { juce::Point<float> (60.0f, 23.0f), juce::Point<float> (60.0f, 48.0f) }, { { 0.0f, 0.0f }, { 9.0f, 48.0f } }, { { 215.0f, 20.0f }, { 225.0f, 20.0f } }, { { 900.0f, 12.0f }, { 900.0f, 48.0f } }, { { 850.0f, 20.0f }, { 846.0f, 20.0f } } })
+    for (auto& spot : { std::pair { juce::Point<float> (60.0f, 23.0f), juce::Point<float> (60.0f, 48.0f) }, { { 0.0f, 0.0f }, { 9.0f, 48.0f } }, { { 215.0f, 20.0f }, { 225.0f, 20.0f } }, { { 900.0f, 12.0f }, { 900.0f, 48.0f } }, { { 850.0f, 20.0f }, { 846.0f, 20.0f } } })
     {
+        const auto place = spot.first, marker = spot.second;
         test::set (w.p, ids::blend ("on"), 1.0f);
         test::set (w.p, "bl_ax", place.x / 930.0f);
         test::set (w.p, "bl_ay", place.y / 498.0f);

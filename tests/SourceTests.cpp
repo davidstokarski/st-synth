@@ -306,7 +306,7 @@ static test::Suite sourceWarpsClean ("sources: bent cycles stay clean and start 
                     test::check (level > (beyond ? -17.0f : -13.5f) && level < -10.5f, juce::String (name) + " " + text (amount, 2) + " at " + text (hz) + " Hz: " + text (level) + " dB rms");
                 }
         // continuous from 0 on
-        auto harmonics = [w] (float amount)
+        auto harmonics = [w = w] (float amount)
         {
             Rig r (SourceType::wavetable, 300.0);
             r.fixed.randomPhase = 0.0f;

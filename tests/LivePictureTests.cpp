@@ -234,8 +234,10 @@ static test::Suite pictureCard ("picture: grains on a card have their recording,
     const float w = 126.0f, h = 103.0f;
     const auto& sample = *content().sources[0].sample;
     const juce::Colour blue (0xff5b9bea);
-    for (auto [grains, size] : { std::pair { 8, 200.0f }, { 24, 48.0f }, { 32, 60.0f } })
+    for (auto& cloud : { std::pair { 8, 200.0f }, { 24, 48.0f }, { 32, 60.0f } })
     {
+        const int grains = cloud.first;
+        const float size = cloud.second;
         auto light = [&] (float level, std::initializer_list<int> notes, float& loudness)
         {
             Rig r (SourceType::granular, LiveSound::grains);
