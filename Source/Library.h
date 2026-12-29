@@ -41,6 +41,8 @@ public:
     void step (int source, SourceType, int direction);
     static juce::String referenceOf (const SourceContent&, SourceType);
     static bool isAudioFile (const juce::File&);
+    /** The same files as patterns for a file dialog. */
+    static juce::String wildcard();
 
 private:
     struct State;

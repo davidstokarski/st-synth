@@ -958,7 +958,7 @@ public:
         }
         const auto c = chord();
         harmony.stop();
-        container->startDragging (kDragged + juce::String (c.root) + "," + juce::String (c.bass) + "," + juce::String ((int) c.mask), this, juce::ScaledImage (ghost, 2.0), true, nullptr, &e.source);
+        container->startDragging (kDragged + juce::String (c.root) + "," + juce::String (c.bass) + "," + juce::String ((int) c.mask), this, juce::ScaledImage (ghost, 2.0), false, nullptr, &e.source);
     }
     void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) harmony.stop(); repaint(); }
     void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) harmony.storeSuggestion (index); }

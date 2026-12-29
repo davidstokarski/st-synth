@@ -63,15 +63,31 @@ juce::Font font (float em, Weight w) { return st::fonts::make (em * 1.21f, w); }
 namespace
 {
 constexpr juce::juce_wchar kSharp = 0x266f, kFlat = 0x266d;
-/** A sharp or flat sign for a font of 1 px. They come from another font, larger than ours and with much air around them. */
+/** A sharp or flat sign for a font of 1 px. Our font has none, and what each system would take instead differs in size and place. */
 struct Sign
 {
     explicit Sign (juce::juce_wchar c)
     {
-        juce::GlyphArrangement line;
-        line.addLineOfText (font (100.0f, Weight::semibold), juce::String::charToString (c), 0.0f, 0.0f);
-        line.createPath (shape);
-        shape.applyTransform (juce::AffineTransform::translation (-shape.getBounds().getX(), 0.0f).scaled (0.0084f).translated (0.1f, 0.0f));
+        if (c == kSharp)
+        {
+            shape.addRectangle (0.278f, -0.80f, 0.043f, 0.87f);
+            shape.addRectangle (0.543f, -0.85f, 0.043f, 0.87f);
+            for (float y : { -0.49f, -0.126f }) shape.addQuadrilateral (0.1f, y, 0.1f, y - 0.07f, 0.764f, y - 0.166f, 0.764f, y - 0.096f);
+        }
+        else
+        {
+            shape.addRectangle (0.1f, -0.83f, 0.047f, 0.9f);
+            shape.startNewSubPath (0.12f, -0.38f);
+            shape.cubicTo (0.2f, -0.49f, 0.31f, -0.525f, 0.4f, -0.48f);
+            shape.cubicTo (0.51f, -0.42f, 0.51f, -0.27f, 0.39f, -0.15f);
+            shape.cubicTo (0.31f, -0.07f, 0.2f, -0.01f, 0.13f, 0.07f);
+            shape.closeSubPath();
+            shape.startNewSubPath (0.147f, -0.01f);                             // the other way round: a hole
+            shape.cubicTo (0.24f, -0.08f, 0.31f, -0.14f, 0.36f, -0.22f);
+            shape.cubicTo (0.42f, -0.32f, 0.41f, -0.41f, 0.34f, -0.44f);
+            shape.cubicTo (0.27f, -0.465f, 0.19f, -0.41f, 0.147f, -0.33f);
+            shape.closeSubPath();
+        }
         advance = shape.getBounds().getRight() + 0.07f;
     }
     static const Sign* of (juce::juce_wchar c)

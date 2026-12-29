@@ -109,11 +109,16 @@ int WheelTurn::steps (const juce::MouseWheelDetails& w)
 {
     const float by = amount (w);
     if (juce::approximatelyEqual (by, 0.0f) || w.isInertial) return 0;          // what is counted does not run on after the hand
-    if (! w.isSmooth) return by > 0.0f ? 1 : -1;
+    bool parts = w.isSmooth;
+   #if JUCE_WINDOWS
+    parts = parts || std::abs (by) < 0.23f;                                     // a touchpad sends parts of a notch (0.234) and does not say so
+   #endif
+    if (! parts) return by > 0.0f ? 1 : -1;
+    const float each = w.isSmooth ? 0.04f : 0.234f;
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (now - std::exchange (lastStep, now) > 600.0 || by * rest < 0.0f) rest = 0.0f;
-    const int whole = (int) ((rest += by) / 0.04f);
-    rest -= 0.04f * (float) whole;
+    const int whole = (int) ((rest += by) / each);
+    rest -= each * (float) whole;
     return whole;
 }
 void WheelTurn::begin()
@@ -527,7 +532,7 @@ void Socket::mouseDrag (const juce::MouseEvent& e)
     }
     services.getMods().setDragSource (modSource);
     const juce::Point<int> middle (-11, -11);
-    container->startDragging (st::Knob::makeModulationDragDescription (modSource, style::modSource (modSource)), this, juce::ScaledImage (ghost, 2.0), true, &middle, &e.source);
+    container->startDragging (st::Knob::makeModulationDragDescription (modSource, style::modSource (modSource)), this, juce::ScaledImage (ghost, 2.0), false, &middle, &e.source);
 }
 void Socket::mouseUp (const juce::MouseEvent& e) { if (e.getDistanceFromDragStart() < 4 && onClick) onClick(); }
 

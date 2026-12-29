@@ -19,7 +19,7 @@ public:
     {
         setTitle ("Filter " + juce::String (f + 1) + " curve");
         setMouseCursor (juce::MouseCursor::DraggingHandCursor);
-        setTooltip ("Drag: cutoff and resonance. Wheel: resonance. Cmd-click resets.");
+        setTooltip (juce::String ("Drag: cutoff and resonance. Wheel: resonance. ") + st::platform::kCmdKey + "-click resets.");
         setComponentID (ids::filter (f, "curve"));
     }
     ~FilterCurve() override { finish(); }

@@ -162,6 +162,17 @@ inline Float4 split (Phase4 p, int bits, int* index) noexcept
     std::memcpy (index, &whole, sizeof (whole));
     return __builtin_convertvector ((Whole4) rest, Float4) * four (1.0f / (float) (1u << shift));
 }
+#elif defined (ST_SIMD_SSE2)
+struct Phase4 { __m128i v; };
+inline Phase4 operator+ (Phase4 a, Phase4 b) noexcept { return { _mm_add_epi32 (a.v, b.v) }; }
+inline Phase4 phases (std::uint32_t a, std::uint32_t b, std::uint32_t c, std::uint32_t d) noexcept { return { _mm_set_epi32 ((int) d, (int) c, (int) b, (int) a) }; }
+inline Phase4 loadPhases (const std::uint32_t* p) noexcept { return { _mm_loadu_si128 (reinterpret_cast<const __m128i*> (p)) }; }
+inline Float4 split (Phase4 p, int bits, int* index) noexcept
+{
+    const int shift = 32 - bits;
+    _mm_storeu_si128 (reinterpret_cast<__m128i*> (index), _mm_srl_epi32 (p.v, _mm_cvtsi32_si128 (shift)));
+    return Float4 (_mm_cvtepi32_ps (_mm_and_si128 (p.v, _mm_set1_epi32 ((int) ((1u << shift) - 1u))))) * four (1.0f / (float) (1u << shift));
+}
 #else
 struct Phase4 { std::uint32_t v[4]; };
 inline Phase4 operator+ (Phase4 a, Phase4 b) noexcept { for (int i = 0; i < 4; ++i) a.v[i] += b.v[i]; return a; }
@@ -182,6 +193,10 @@ inline Float4 split (Float4 x, int* whole) noexcept
     const Whole4 k = __builtin_convertvector (x, Whole4);
     std::memcpy (whole, &k, sizeof (k));
     return x - __builtin_convertvector (k, Float4);
+   #elif defined (ST_SIMD_SSE2)
+    const __m128i k = _mm_cvttps_epi32 (x.v);
+    _mm_storeu_si128 (reinterpret_cast<__m128i*> (whole), k);
+    return x - Float4 (_mm_cvtepi32_ps (k));
    #else
     float f[4];
     for (int i = 0; i < 4; ++i) { whole[i] = (int) lane (x, i); f[i] = (float) whole[i]; }

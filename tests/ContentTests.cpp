@@ -451,6 +451,13 @@ static test::Suite libraryFiles ("library: files", []
     folder.dir.getChildFile ("take 3.txt").replaceWithText ("no sound");
     folder.dir.getChildFile (".take 4.wav").replaceWithText ("hidden");
     test::check (Library::isAudioFile (wav) && Library::isAudioFile (aif) && Library::isAudioFile (flac) && ! Library::isAudioFile (folder.dir.getChildFile ("take 3.txt")) && ! Library::isAudioFile (folder.dir), "what an audio file is");
+    const auto patterns = juce::StringArray::fromTokens (Library::wildcard(), ";", "");
+    test::check (patterns.contains ("*.wav") && patterns.contains ("*.flac"), "a file dialog shows them: " + Library::wildcard());
+   #if JUCE_MAC
+    test::check (patterns.contains ("*.m4a"), "with those only macOS can read");
+   #else
+    test::check (! patterns.contains ("*.m4a"), "without those only macOS can read");
+   #endif
 
     test::InitSynth p;
     auto& lib = p.library;

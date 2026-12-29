@@ -42,7 +42,7 @@ void catchMenus()
     if (Method m = class_getInstanceMethod ((Class) objc_getClass ("NSMenu"), sel_registerName ("popUpMenuPositioningItem:atLocation:inView:"))) method_setImplementation (m, reinterpret_cast<IMP> (&popUp));
 }
 #else
-void catchMenus() {}                    // no native menus: what is checked of them fails
+void catchMenus() {}                    // the menus are windows of JUCE there: what is in them is checked on macOS
 #endif
 
 /** Hears what a host hears: values that change outside of a gesture, gestures within gestures or left open. */
@@ -208,6 +208,7 @@ static test::Suite toggles ("Gestures: a second press on what opened a panel clo
     check (! w.ed->isPopoverOpen ("clip") && ! w.ed->isPopoverOpen ("arp"), "a press that is let go elsewhere opens nothing");
 });
 
+#if JUCE_MAC
 static test::Suite drawInside ("Gestures: Draw... in the open editor", []
 {
     Win w;
@@ -226,6 +227,7 @@ static test::Suite drawInside ("Gestures: Draw... in the open editor", []
     check (menusShown > before, "its menu opens");
     check (w.ed->isPopoverOpen ("content0"), "the editor stays open");
 });
+#endif
 
 static test::Suite closedMeanwhile ("Gestures: the plug-in goes while the scale menu is open", []
 {
@@ -677,6 +679,7 @@ static test::Suite tipsFollow ("Gestures: tooltips say what the next click does"
     }
 });
 
+#if JUCE_MAC
 static test::Suite sameRouteMenu ("Gestures: a route offers the same at its knob and in the matrix", []
 {
     Win w;
@@ -709,6 +712,7 @@ static test::Suite sameRouteMenu ("Gestures: a route offers the same at its knob
     for (auto& o : offered) if (! o.containsChar ('/') && ! o.startsWith ("Enter") && ! o.startsWith ("Remove all")) inMatrix.add (o);
     check (! atKnob.isEmpty() && inMatrix.joinIntoString (", ").endsWith (atKnob.joinIntoString (", ")), "in the matrix: " + inMatrix.joinIntoString (", "));
 });
+#endif
 
 static test::Suite footerTips ("Gestures: the footer explains its words", []
 {
@@ -776,6 +780,7 @@ static test::Suite warmth ("Gestures: warmth in the footer", []
     check (std::abs (test::get (w.p, "v_warmth") - 35.0f) < 0.1f, "Cmd-click resets");
 });
 
+#if JUCE_MAC
 static test::Suite typeMenus ("Gestures: the types of the effects in their menus", []
 {
     Win w;
@@ -807,6 +812,7 @@ static test::Suite typeMenus ("Gestures: the types of the effects in their menus
     w.settle();
     check (offered.contains ("Effects/Delay/Duck") && offered.contains ("Effects/Reverb/Duck"), "targets: " + offered.joinIntoString (", "));
 });
+#endif
 
 static test::Suite restingRoutes ("Gestures: the matrix says which routes nobody hears", []
 {
@@ -830,6 +836,7 @@ static test::Suite restingRoutes ("Gestures: the matrix says which routes nobody
     check (told().contains ("Chorus is off"), "with the chorus off: " + told());
 });
 
+#if JUCE_MAC
 static test::Suite ownLetter ("Gestures: a source can modulate its own frequency", []
 {
     // a sine with FM from its own letter is the noise of this synth
@@ -843,6 +850,7 @@ static test::Suite ownLetter ("Gestures: a source can modulate its own frequency
     check (! offered.contains ("Ring with/Ring with A"), "a ring with itself is not");
     check (w.p.getChoice ("a_w1t") == (int) Warp::fmA, "and can be chosen");
 });
+#endif
 
 static test::Suite hostRests ("Gestures: the pictures follow the knobs when the host has stopped", []
 {
@@ -939,3 +947,64 @@ static test::Suite saysItsName ("Gestures: every control has a name for a screen
         }
     check (names.isEmpty(), juce::String (names.size()) + " of " + juce::String (all) + " have none: " + names.joinIntoString (", "));
 });
+
+static test::Suite undoKeys ("Gestures: undo and redo from the computer keyboard", []
+{
+    // Linux names the letters by the small ones when Shift is not held, the other systems always by the capitals
+    for (int z : { 'z', 'Z' })
+    {
+        Win w;
+        test::set (w.p, "a_pan", 0.0f);
+        w.settle();
+        w.forget();
+        auto& c = w.controlOf ("a_pan");
+        for (int i = 0; i < 5; ++i) wheel (c, dynamic_cast<st::Knob&> (c).getDialBounds().getCentre(), 0.1f);
+        w.settle();
+        const float moved = test::get (w.p, "a_pan");
+        check (moved > 1.0f, "the wheel moves it: " + juce::String (moved));
+        check (w.ed->keyPressed (juce::KeyPress (z, command, 0)), "the key is taken");
+        w.settle();
+        check (std::abs (test::get (w.p, "a_pan")) < 0.01f, juce::String::charToString ((juce::juce_wchar) z) + " takes it back: " + juce::String (test::get (w.p, "a_pan")));
+        w.ed->keyPressed (juce::KeyPress (z, command | shift, 0));
+        w.settle();
+        check (std::abs (test::get (w.p, "a_pan") - moved) < 0.01f, "with Shift it comes again: " + juce::String (test::get (w.p, "a_pan")));
+    }
+});
+
+static test::Suite wheelSideways ("Gestures: Shift and the wheel move a clip sideways", []
+{
+    Win w;
+    Clip c;
+    c.bars = 8; c.count = 16;
+    for (int i = 0; i < 16; ++i) c.notes[(size_t) i] = { (float) (i * 7), 2.0f, 60 + i % 4, 0.8f };
+    w.p.patch.setClip (w.p.getChoice (ids::clipSlot), c);
+    w.settle();
+    w.ed->showClip();
+    w.settle();
+    auto& roll = w.find ("roll");
+    auto turn = [&] (float dy, int mods) { const auto p = middle (roll); roll.mouseWheelMove (at (roll, p, p, mods), { 0.0f, dy, false, false, false }); w.settle(); };
+    turn (0.5f, command);
+    const auto before = pictureOf (roll);
+    turn (-0.25f, shift);
+    check (differing (before, pictureOf (roll)) > 100, "it shows another place");
+    turn (0.25f, shift);
+    check (differing (before, pictureOf (roll)) < 100, "and the same one again");
+});
+
+#if JUCE_WINDOWS
+static test::Suite wheelParts ("Gestures: a touchpad on Windows sends parts of a notch", []
+{
+    Win w (1, ViewKind::blend);
+    auto& prm = w.p.param (ids::blend ("div"));
+    auto now = [&] { return juce::roundToInt (prm.convertFrom0to1 (prm.getValue())); };
+    prm.setValueNotifyingHost (0.0f);
+    w.settle();
+    auto& c = w.find ("blend-div");
+    for (int i = 0; i < 12; ++i) wheel (c, middle (c), 0.234375f / 12.0f, false, false);
+    check (now() <= 1, "twelve twelfths are one step at most: " + prm.getCurrentValueAsText());
+    prm.setValueNotifyingHost (0.0f);
+    w.settle();
+    for (int i = 0; i < 3; ++i) wheel (c, middle (c), 0.234375f, false, false);
+    check (now() == 3, "three notches are three: " + prm.getCurrentValueAsText());
+});
+#endif

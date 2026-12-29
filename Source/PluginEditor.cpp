@@ -44,7 +44,9 @@ StSynthEditor::StSynthEditor (StSynthProcessor& p)
     const int saved = (int) proc.uiState.getProperty (kView, 0);
     shown = (ViewKind) juce::jlimit (0, 2, saved);
     showView (shown);
+   #if ! JUCE_LINUX                                         // there the places of a frame are drawn in one go as they are
     setCachedComponentImage (new GatheredChanges (*this));
+   #endif
     clock = std::make_unique<st::FrameClock> (content, [this] (double dt) { tick (dt); }, 60.0);
     relayout();
 }
@@ -132,10 +134,11 @@ void StSynthEditor::setShown (const juce::String& what, int i) { proc.uiState.se
 void StSynthEditor::tick (double dt)
 {
     // What moves by itself is drawn sixty times a second at most, all of it in the same frame. While a hand is at work the window keeps
-    // the pace of the screen.
+    // the pace of the screen. The clock gives sixty by itself, in whole frames of the screen (at 144 Hz some come after 14 ms, others after
+    // 21): the limit is only for those the hand has brought in between.
     if (const auto at = getMouseXYRelative(); isMouseOverOrDragging (true) && (at != pointer || isMouseButtonDownAnywhere())) { pointer = at; handAtWork = 0.5; }
     handAtWork -= dt;
-    if ((sinceFrame += dt) < 0.015 && handAtWork <= 0.0) return;
+    if ((sinceFrame += dt) < 0.008 && handAtWork <= 0.0) return;
     changes = { true, {} };
     frame (std::exchange (sinceFrame, 0.0));
     changes.gathering = false;
@@ -239,7 +242,7 @@ void StSynthEditor::browse (int source, SourceType type)
 {
     const auto now = Library::referenceOf (proc.patch.getContent (source), type);
     const auto folder = juce::File::isAbsolutePath (now) ? juce::File (now) : juce::File::getSpecialLocation (juce::File::userMusicDirectory);
-    chooser = std::make_unique<juce::FileChooser> ("Load a sound into source " + letter (source), folder, "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.caf;*.m4a");
+    chooser = std::make_unique<juce::FileChooser> ("Load a sound into source " + letter (source), folder, Library::wildcard());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [safe = juce::Component::SafePointer<StSynthEditor> (this), source, type] (const juce::FileChooser& c)
     {
         if (safe != nullptr && c.getResult().existsAsFile()) safe->proc.library.choose (source, type, c.getResult().getFullPathName());
@@ -253,7 +256,7 @@ void StSynthEditor::showContentMenu (int source, SourceType type, juce::Componen
     juce::PopupMenu m;
     m.addItem ("Load file...", [safe, source, type] { if (safe != nullptr) safe->browse (source, type); });
     if (type == SourceType::wavetable || type == SourceType::spectral) m.addItem ("Draw...", [safe, source] { if (safe != nullptr && ! safe->isPopoverOpen ("content" + juce::String (source))) safe->showContentEditor (source); });
-    if (juce::File::isAbsolutePath (now)) m.addItem ("Show in Finder", [now] { juce::File (now).revealToUser(); });
+    if (juce::File::isAbsolutePath (now)) m.addItem (st::platform::kShowInFileBrowser, [now] { juce::File (now).revealToUser(); });
     m.addSeparator();
     for (const auto& n : names)
         m.addItem (n, true, now == "factory:" + n, [safe, source, type, n] { if (safe != nullptr) safe->proc.library.choose (source, type, "factory:" + n); });
@@ -265,6 +268,8 @@ void StSynthEditor::dragOperationEnded (const juce::DragAndDropTarget::SourceDet
 bool StSynthEditor::keyPressed (const juce::KeyPress& k)
 {
     if (k == juce::KeyPress::escapeKey && popover != nullptr) { closePopover(); return true; }
+    // Linux names a letter pressed without Shift by its small one, and the shell looks for the capitals of Undo and Redo
+    if (const int code = k.getKeyCode(); code >= 'a' && code <= 'z') return EditorBase::keyPressed ({ code - 'a' + 'A', k.getModifiers(), k.getTextCharacter() });
     return EditorBase::keyPressed (k);
 }
 bool StSynthEditor::keyStateChanged (bool)

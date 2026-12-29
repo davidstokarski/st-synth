@@ -525,7 +525,8 @@ public:
         if (drawing) return "Draw a line. It becomes the path and closes by itself";
         switch (hover.what)
         {
-            case What::hill:  return model.isVector() ? "In Vector mode the sources stay in the corners. Double-click opens the source in Home" : "Drag to move the source. Double-click opens it in Home, Cmd-click puts it back";
+            case What::hill:  return model.isVector() ? juce::String ("In Vector mode the sources stay in the corners. Double-click opens the source in Home")
+                                                      : juce::String ("Drag to move the source. Double-click opens it in Home, ") + st::platform::kCmdKey + "-click puts it back";
             case What::point: return model.getPathType() == PathType::still ? "Drag the point where all notes sound" : "Drag to bend the path. Double-click removes the point";
             case What::line:  return "Double-click adds a point";
             case What::size:  return "Drag to change the size";
@@ -1529,7 +1530,9 @@ public:
             auto& c = *cards.emplace_back (std::make_unique<Card> (model, i));
             addAndMakeVisible (c);
             c.setBounds (948, 6 + 151 * i + i / 2, 320, 146);
-            if (i % 2 == 1) c.setTransform (juce::AffineTransform::translation (0.0f, 0.5f));       // the four share the height of the page
+           #if JUCE_MAC                                         // the four share the height of the page. Elsewhere letters stand on whole pixels:
+            if (i % 2 == 1) c.setTransform (juce::AffineTransform::translation (0.0f, 0.5f));       // at half a one they would jump
+           #endif
         }
     }
     void tick (double dt) override

@@ -914,7 +914,8 @@ const SampleMaker sampleMakers[] =
             const double size = std::pow (rng.uni(), 3.0);
             const bool tuned = rng.uni() < 0.6;                 // specks of the same air: most of them ring in the chord
             const double hz = tuned ? kC4 * (3 + (int) (rng.uni() * 10.0f)) : rng.in (600.0, 4000.0);
-            ring (t, s, hz, tuned ? rng.in (0.08, 0.5) : rng.in (0.006, 0.025), (0.04 + 0.32 * size) * std::sqrt (kC4 * 4.0 / hz), 1.8 * (rng.uni() - 0.5), rng.in (0.0, 1.2));
+            const double t60 = tuned ? rng.in (0.08, 0.5) : rng.in (0.006, 0.025), pan = 1.8 * (rng.uni() - 0.5), phase = rng.in (0.0, 1.2);
+            ring (t, s, hz, t60, (0.04 + 0.32 * size) * std::sqrt (kC4 * 4.0 / hz), pan, phase);
         }
         t.warm (1.1f, 0.08f);
         t.room (Room::hall, 2.8, 0.7, -0.25, 12.0, 0.55, 0.85);
@@ -986,7 +987,11 @@ const SampleMaker sampleMakers[] =
             ring (t, s, hz, rng.in (0.002, 0.008), 0.8 * size, pan, phase);
             ring (t, s, rng.in (220.0, 600.0), 0.016, 0.45 * size, pan, phase);
         };
-        for (double s = 0.01; s < 3.0 * turn; s += 0.004 + 0.075 * rng.uni() * rng.uni()) speck (s, 0.015 + 0.12 * std::pow (rng.uni(), 4.0), 1.6 * (rng.uni() - 0.5));
+        for (double s = 0.01; s < 3.0 * turn; s += 0.004 + 0.075 * rng.uni() * rng.uni())
+        {
+            const double size = 0.015 + 0.12 * std::pow (rng.uni(), 4.0), pan = 1.6 * (rng.uni() - 0.5);
+            speck (s, size, pan);
+        }
         for (int k = 0; k < 9; ++k)
         {
             const double place = rng.in (0.05, turn - 0.05), size = rng.in (0.1, 0.34), pan = rng.in (-0.7, 0.7);
@@ -1250,7 +1255,11 @@ const SampleMaker sampleMakers[] =
                     }
                 }
         }
-        for (int k = 0; k < 26; ++k) ring (t, rng.in (0.1, 5.7), rng.in (600.0, 2200.0), rng.in (0.004, 0.014), 0.035 * rng.uni(), rng.in (-0.9, 0.9), 0.8);     // twigs
+        for (int k = 0; k < 26; ++k)                               // twigs
+        {
+            const double s = rng.in (0.1, 5.7), hz = rng.in (600.0, 2200.0), t60 = rng.in (0.004, 0.014), level = 0.035 * rng.uni(), pan = rng.in (-0.9, 0.9);
+            ring (t, s, hz, t60, level, pan, 0.8);
+        }
         t.warm (1.1f, 0.05f);
         t.room (Room::ambience, 0.9, 0.8, -0.1, 14.0, 0.35);
         return t.finish (60, 0.2, 0.3);
@@ -1271,7 +1280,7 @@ const SampleMaker sampleMakers[] =
             const double size = std::pow (rng.uni(), 2.5), pan = rng.in (-0.95, 0.95);
             if (rng.uni() < 0.45f)                              // on glass
             {
-                const double hz = kC4 * bottle[(size_t) (rng.uni() * 7.99f)] * std::exp2 (rng.in (-12.0, 12.0) / 1200.0), level = 0.05 + 0.2 * size, long60 = rng.in (0.25, 1.1);
+                const double which = bottle[(size_t) (rng.uni() * 7.99f)], hz = kC4 * which * std::exp2 (rng.in (-12.0, 12.0) / 1200.0), level = 0.05 + 0.2 * size, long60 = rng.in (0.25, 1.1);
                 ring (t, s, hz, long60, level, pan);
                 ring (t, s, hz * 2.71, 0.35 * long60, 0.28 * level, pan);
                 ring (t, s, hz * 4.95, 0.15 * long60, 0.08 * level, pan);

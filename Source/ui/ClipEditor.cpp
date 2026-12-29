@@ -339,7 +339,13 @@ public:
         {
             case Zone::keys: return "Steps from the key that plays the clip. Press one to hear it; the wheel shows higher and lower ones.";
             case Zone::lane: return "How hard each note is played: drag the bars, double-click types a value";
-            case Zone::roll: return "Click adds a note, double-click removes it. Drag moves, the right end sets the length, Shift leaves the grid. Alt-drag copies, Shift-drag on an empty place selects.";
+            case Zone::roll: return "Click adds a note, double-click removes it. Drag moves, the right end sets the length, Shift leaves the grid. "
+                                    #if JUCE_LINUX             // where Alt-drag may be the desktop's own way to move a window
+                                     "Hold Alt while dragging to copy, "
+                                    #else
+                                     "Alt-drag copies, "
+                                    #endif
+                                     "Shift-drag on an empty place selects.";
             case Zone::scroll: case Zone::none: break;
         }
         return {};
@@ -413,6 +419,8 @@ public:
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         if (e.mods.isCommandDown()) { zoom (std::exp (-2.0f * w.deltaY), e.position.x); return; }
+        // Shift turns the wheel sideways; macOS does that by itself
+        if (e.mods.isShiftDown() && juce::exactlyEqual (w.deltaX, 0.0f)) { show (from - w.deltaY * 0.8f * span, span); return; }
         if (std::abs (w.deltaX) > std::abs (w.deltaY)) { show (from - w.deltaX * 0.8f * span, span); return; }
         turned += w.deltaY * 24.0f;
         const int rows = (int) turned;

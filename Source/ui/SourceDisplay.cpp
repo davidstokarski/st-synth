@@ -52,7 +52,7 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
         for (size_t p = 0; p < plain.size(); ++p) plain[p] = proc.apvts.getRawParameterValue (ids::source (i, names[p]));
         setComponentID (ids::source (i, "picture"));
         setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
-        setTooltip ("Drag up or down to move the position. Double-click types it, Cmd-click resets it. Sound files can be dropped here.");
+        setTooltip (juce::String ("Drag up or down to move the position. Double-click types it, ") + st::platform::kCmdKey + "-click resets it. Sound files can be dropped here.");
         fetch();
         state = look();
     }
@@ -109,7 +109,7 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
         }
         if (data.isEmptyFor (t)) return stopped;
         // as often as the window draws by itself, also while a hand moves something and it draws more often
-        if ((sinceHeard += dt) < 0.015) return stopped;
+        if ((sinceHeard += dt) < 0.008) return stopped;
         const double step = std::exchange (sinceHeard, 0.0);
         if (t == SourceType::wavetable) refer();
         if (! sound.update (step) && ! moves()) return stopped;

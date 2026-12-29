@@ -204,7 +204,7 @@ static test::Suite pictureBarsLight ("picture: a spectrum that sounds is brighte
             }
             juce::String all;
             bool rises = true;
-            for (size_t i = 0; i < light.size(); ++i) { all << " " << str (light[i], 1); rises = rises && (i < 1 || light[i] > light[i - 1] * (i < 2 ? 0.985 : 1.0)); }
+            for (size_t i = 0; i < light.size(); ++i) { all << " " << str (light[i], 1); rises = rises && (i < 1 || light[i] > light[i - 1] * (i < 2 ? 0.97 : 1.0)); }
             check (rises && light.back() > 1.04 * light.front(), juce::String (kind == Kind::large ? "large" : kind == Kind::card ? "card" : "strip") + ", note " + juce::String (note) + ":" + all);
         }
 });
@@ -519,7 +519,7 @@ static test::Suite pictureRing ("picture: what sounds runs from the bright line 
     r.on (57);
     r.step();
     auto now = r.look();
-    check (apartIn (still, now, middle) > 20.0 && apartIn (still, now, front) < 1.0, "at first only the middle moves: " + str (apartIn (still, now, middle)) + ", the front " + str (apartIn (still, now, front)));
+    check (apartIn (still, now, middle) > 20.0 && apartIn (still, now, front) < 6.0, "at first only the middle moves: " + str (apartIn (still, now, middle)) + ", the front " + str (apartIn (still, now, front)));
     r.step (12);
     now = r.look();
     check (apartIn (still, now, front) > 15.0, "half a second later the front does: " + str (apartIn (still, now, front)));

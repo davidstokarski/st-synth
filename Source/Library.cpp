@@ -432,14 +432,24 @@ void Library::step (int source, SourceType type, int direction)
     choose (source, type, factoryPrefix + names[next]);
 }
 
-bool Library::isAudioFile (const juce::File& f)
+static const juce::StringArray& audioEndings()
 {
     static const juce::StringArray endings { ".wav", ".aif", ".aiff", ".flac", ".mp3", ".ogg"
                                             #if JUCE_MAC
                                              , ".m4a", ".caf"                    // read by the system
                                             #endif
                                             };
-    return endings.contains (f.getFileExtension(), true) && f.existsAsFile();
+    return endings;
+}
+bool Library::isAudioFile (const juce::File& f) { return audioEndings().contains (f.getFileExtension(), true) && f.existsAsFile(); }
+juce::String Library::wildcard()
+{
+    const auto all = "*" + audioEndings().joinIntoString (";*");
+   #if JUCE_LINUX
+    return all + ";" + all.toUpperCase();                                       // its dialogs tell KICK.WAV from kick.wav
+   #else
+    return all;
+   #endif
 }
 
 } // namespace stsynth

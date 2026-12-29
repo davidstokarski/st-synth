@@ -790,9 +790,13 @@ static test::Suite silent ("effects: falls silent, and costs nothing then", []
     z.silence (6.0);
     test::check (z.fx.isSilent(), "all silent");
     const Sound none (48000, 0.0f);
-    const double before = test::threadMs();
-    z.play (none);
-    const double ns = (test::threadMs() - before) * 1.0e6 / 48000.0;
+    double ns = 1.0e9;
+    for (int k = 0; k < 5; ++k)
+    {
+        const double before = test::threadMs();
+        z.play (none);
+        ns = std::min (ns, (test::threadMs() - before) * 1.0e6 / 48000.0);
+    }
     std::cout << "  all on, asleep: " << text ((float) ns) << " ns per sample" << std::endl;
     test::check (ns < 60.0, "asleep it costs next to nothing");
 });

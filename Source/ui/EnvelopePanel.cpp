@@ -309,7 +309,7 @@ private:
                         : h.corner == decayEnd ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::LeftRightResizeCursor);
         static constexpr const char* tips[] = { "Attack", "Hold", "Decay and sustain", "Sustain", "Release" };
         setTooltip (h.segment >= 0 ? "Drag up or down to bend. Double-click makes it straight."
-                    : h.corner >= 0 ? juce::String (tips[h.corner]) + ". Double-click types it, Cmd-click resets it."
+                    : h.corner >= 0 ? juce::String (tips[h.corner]) + ". Double-click types it, " + st::platform::kCmdKey + "-click resets it."
                                     : "Drag the points, or the lines between them to bend them.");
         repaint();
     }

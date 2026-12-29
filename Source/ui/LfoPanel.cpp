@@ -361,8 +361,8 @@ private:
         hover = h;
         setMouseCursor (h.point >= 0 ? (isInner (h.point) ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::UpDownResizeCursor)
                         : h.segment >= 0 ? juce::MouseCursor::UpDownResizeCursor : h.adds ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
-        setTooltip (h.point >= 0 ? (isInner (h.point) ? "Drag to move, double-click to remove. Hold Cmd to leave the grid." : "Drag up or down. The ends move together while they are on one level.")
-                    : h.segment >= 0 ? "Drag up or down to bend, click to add a point, Cmd-click for a straight line."
+        setTooltip (h.point >= 0 ? (isInner (h.point) ? juce::String ("Drag to move, double-click to remove. Hold ") + st::platform::kCmdKey + " to leave the grid." : juce::String ("Drag up or down. The ends move together while they are on one level."))
+                    : h.segment >= 0 ? juce::String ("Drag up or down to bend, click to add a point, ") + st::platform::kCmdKey + "-click for a straight line."
                                      : "Click to add a point. Right-click for ready shapes.");
         repaint();
     }
@@ -564,7 +564,7 @@ public:
         setComponentID ("lfo-grid");
         setTitle ("Grid of the shape");
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
-        setTooltip ("Points stick to these steps. Hold Cmd to place them freely.");
+        setTooltip (juce::String ("Points stick to these steps. Hold ") + st::platform::kCmdKey + " to place them freely.");
     }
     static int read (Services& s) { return juce::jlimit (0, 32, s.getShown ("lfogrid", 16)); }
     void paint (juce::Graphics& g) override

@@ -1107,7 +1107,7 @@ public:
     {
         setComponentID ("eqCurve");
         setTitle ("EQ curve");
-        setTooltip ("Drag a point: frequency and gain. Wheel: width of the middle band. Cmd-click resets, double-click types.");
+        setTooltip (juce::String ("Drag a point: frequency and gain. Wheel: width of the middle band. ") + st::platform::kCmdKey + "-click resets, double-click types.");
         static constexpr const char* const parts[][3] = { { "lowgain", "lowfreq", nullptr }, { "midgain", "midfreq", "midq" }, { "highgain", "highfreq", nullptr } };
         for (auto& b : parts)
         {

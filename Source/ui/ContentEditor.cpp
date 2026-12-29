@@ -293,7 +293,7 @@ public:
         setComponentID ("bars");
         setTitle ("Harmonics");
         setMouseCursor (juce::MouseCursor::CrosshairCursor);
-        setTooltip ("Drag across to paint the harmonics. Shift draws a straight line, Cmd-click takes one out, double-click types its level.");
+        setTooltip (juce::String ("Drag across to paint the harmonics. Shift draws a straight line, ") + st::platform::kCmdKey + "-click takes one out, double-click types its level.");
     }
     std::function<void()> onListen;                 // "Set Position to this frame"
     void tick (double) override { if (sound.getVersion() != seen) { seen = sound.getVersion(); repaint(); } }
@@ -898,7 +898,11 @@ public:
     {
         setComponentID ("wave");
         setTitle ("Recording");
+       #if JUCE_LINUX                                       // knows no pinch
+        setTooltip ("Drag the handles. The wheel zooms, double-click shows everything or types the place of a handle.");
+       #else
         setTooltip ("Drag the handles. Wheel or pinch zooms, double-click shows everything or types the place of a handle.");
+       #endif
     }
     std::function<void()> onWindow;                 // the shown part has changed
     void setPeaks (const Peaks* p) { peaks = p; stillChanged(); }
