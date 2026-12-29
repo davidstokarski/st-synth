@@ -124,6 +124,7 @@ float bandDb (const std::vector<float>& x, double lo, double hi, double fs, size
 double threadMs()
 {
     static const double slack = st::paintTimeSlack();           // every limit is one for a computer people work on
+    [[maybe_unused]] static const double first = st::cputime::thread();     // on Windows the clock measures itself for 80 ms: not part of what is timed
     return 1000.0 * st::cputime::thread() / slack;
 }
 
