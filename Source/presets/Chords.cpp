@@ -14,9 +14,9 @@ void addChords (st::PresetManager& manager)
     manager.addFactoryPreset ("Midnight Kitchen", "Chords", List {
         { ids::chord ("one"), 1 }, { ids::key, 3 }, { ids::scale, 0 }, { ids::chord ("size"), 1 }, { ids::chord ("spread"), 45 }, { ids::strum ("time"), 48 }, { ids::strum ("lean"), -30 }, { ids::strum ("loose"), 40 }, { ids::strum ("slope"), 10 },
         { s (0, "type"), is (SourceType::sample) }, { s (0, "level"), 82 },
-        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "route"), is (Route::filter2) }, { s (1, "oct"), 2 }, { s (1, "pos"), 34 }, { s (1, "random"), 0 }, { s (1, "level"), 0 },
+        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "route"), is (Route::filter2) }, { s (1, "oct"), 2 }, { s (1, "pos"), 34 }, { s (1, "random"), 0 }, { s (1, "level"), 12 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "route"), is (Route::direct) }, { s (2, "keys"), 0 }, { s (2, "oct"), -1 }, { s (2, "pos"), 30 }, { s (2, "loop"), is (Loop::pingPong) }, { s (2, "lstart"), 10 }, { s (2, "lend"), 88 }, { s (2, "w1t"), is (Warp::highCut) }, { s (2, "w1"), 30 }, { s (2, "level"), 0 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 260 }, { f (0, "reso"), 8 }, { f (0, "keys"), 40 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 330 }, { f (0, "reso"), 8 }, { f (0, "keys"), 40 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 90 }, { f (1, "reso"), 0 }, { f (1, "keys"), 60 },
         { e (0, "a"), 1 }, { e (0, "d"), 5200 }, { e (0, "s"), 20 }, { e (0, "r"), 320 },
         { e (1, "a"), 1 }, { e (1, "d"), 520 }, { e (1, "s"), 0 }, { e (1, "r"), 200 },
@@ -26,9 +26,9 @@ void addChords (st::PresetManager& manager)
         { x (Fx::chorus, "on"), 1 }, { x (Fx::chorus, "type"), is (ChorusType::vintage) }, { x (Fx::chorus, "rate"), 0.6f }, { x (Fx::chorus, "depth"), 40 }, { x (Fx::chorus, "delay"), 5 }, { x (Fx::chorus, "mix"), 0 },
         { x (Fx::delay, "on"), 1 }, { x (Fx::delay, "type"), is (DelayType::bucket) }, { x (Fx::delay, "div"), div ("1/4 T") }, { x (Fx::delay, "feedback"), 38 }, { x (Fx::delay, "tone"), 5 }, { x (Fx::delay, "width"), 75 }, { x (Fx::delay, "duck"), 45 }, { x (Fx::delay, "mix"), 0 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::chamber) }, { x (Fx::reverb, "decay"), 2.4f }, { x (Fx::reverb, "size"), 60 }, { x (Fx::reverb, "predelay"), 18 }, { x (Fx::reverb, "tone"), 5 }, { x (Fx::reverb, "duck"), 30 }, { x (Fx::reverb, "mix"), 0 },
-        { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "highgain"), 0 }, { x (Fx::eq, "highfreq"), 3000 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 125 }, { x (Fx::width, "mono"), 160 },
+        { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "highgain"), 2 }, { x (Fx::eq, "highfreq"), 3000 }, { x (Fx::eq, "midfreq"), 280 }, { x (Fx::eq, "midq"), 0.7f }, { x (Fx::eq, "midgain"), -2.5f }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 125 }, { x (Fx::width, "mono"), 160 },
         { ids::macro (0), 65 }, { ids::macro (1), 50 }, { ids::macro (2), 35 }, { ids::macro (3), 25 }, { ids::macro (4), 25 }, { ids::macro (5), 45 }, { ids::macro (6), 30 },
-        { ids::voice ("voices"), 14 }, { ids::voice ("drift"), 12 }, { ids::voice ("vel"), 65 }, { ids::voice ("quality"), 0 }, { ids::voice ("warmth"), 35 }, { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 28 }, { x (Fx::comp, "attack"), 1.5f }, { x (Fx::comp, "release"), 150 }, { ids::outGain, -2.6f } },
+        { ids::voice ("voices"), 14 }, { ids::voice ("drift"), 12 }, { ids::voice ("vel"), 65 }, { ids::voice ("quality"), 0 }, { ids::voice ("warmth"), 35 }, { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 28 }, { x (Fx::comp, "attack"), 1.5f }, { x (Fx::comp, "release"), 150 }, { ids::outGain, -2.2f } },
         [] (State& state)
         {
             content (state, 0, nullptr, nullptr, "Amber Keys");
@@ -38,7 +38,7 @@ void addChords (st::PresetManager& manager)
             route (state, srcEnv + 1, f (1, "cutoff"), 70);
             route (state, srcVelocity, f (0, "cutoff"), 28);
             route (state, srcVelocity, s (1, "pos"), 22);
-            route (state, srcVelocity, s (1, "level"), 34);
+            route (state, srcVelocity, s (1, "level"), 40);
             route (state, srcLfo + 0, s (0, "pan"), 20, true);
             route (state, srcLfo + 0, s (1, "pan"), -30, true);
             route (state, srcRandom, s (2, "pos"), 25, true);
@@ -63,17 +63,17 @@ void addChords (st::PresetManager& manager)
         { ids::chord ("one"), 1 }, { ids::key, 4 }, { ids::scale, 1 }, { ids::chord ("size"), 1 }, { ids::chord ("spread"), 70 }, { ids::chord ("double"), 1 }, { ids::strum ("time"), 95 }, { ids::strum ("lean"), -25 }, { ids::strum ("loose"), 50 }, { ids::strum ("slope"), -15 },
         { s (0, "type"), is (SourceType::sample) }, { s (0, "level"), 84 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::granular) }, { s (1, "route"), is (Route::filter2) }, { s (1, "oct"), 1 }, { s (1, "pos"), 22 }, { s (1, "size"), 170 }, { s (1, "spray"), 45 }, { s (1, "grains"), 6 }, { s (1, "detune"), 15 }, { s (1, "level"), 0 },
-        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "pos"), 60 }, { s (2, "random"), 40 }, { s (2, "w1t"), is (Warp::lowCut) }, { s (2, "w1"), 52 }, { s (2, "level"), 0 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 440 }, { f (0, "reso"), 5 }, { f (0, "keys"), 35 },
+        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "pos"), 60 }, { s (2, "random"), 40 }, { s (2, "w1t"), is (Warp::lowCut) }, { s (2, "w1"), 52 }, { s (2, "level"), 6 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 560 }, { f (0, "reso"), 5 }, { f (0, "keys"), 35 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::band12) }, { f (1, "cutoff"), 300 }, { f (1, "reso"), 4 }, { f (1, "keys"), 30 },
         { e (0, "a"), 1 }, { e (0, "d"), 4200 }, { e (0, "s"), 12 }, { e (0, "r"), 620 },
         { e (1, "a"), 900 }, { e (1, "d"), 2500 }, { e (1, "s"), 60 }, { e (1, "r"), 900 }, { e (2, "a"), 0 }, { e (2, "d"), 260 }, { e (2, "s"), 0 }, { e (3, "a"), 0 }, { e (3, "s"), 100 }, { e (3, "r"), 3000 },
-        { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "lowgain"), -4 }, { x (Fx::eq, "lowfreq"), 210 }, { x (Fx::eq, "highgain"), 6 }, { x (Fx::eq, "highfreq"), 5000 },
+        { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "lowgain"), -5 }, { x (Fx::eq, "lowfreq"), 210 }, { x (Fx::eq, "highgain"), 6 }, { x (Fx::eq, "highfreq"), 5000 }, { x (Fx::eq, "midfreq"), 2600 }, { x (Fx::eq, "midq"), 0.6f }, { x (Fx::eq, "midgain"), 2.5f },
         { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 40 }, { x (Fx::comp, "attack"), 0.6f }, { x (Fx::comp, "release"), 110 },
         { x (Fx::delay, "on"), 1 }, { x (Fx::delay, "type"), is (DelayType::tape) }, { x (Fx::delay, "div"), div ("1/8 D") }, { x (Fx::delay, "feedback"), 38 }, { x (Fx::delay, "tone"), -5 }, { x (Fx::delay, "width"), 75 }, { x (Fx::delay, "duck"), 40 }, { x (Fx::delay, "mix"), 0 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::room) }, { x (Fx::reverb, "decay"), 1.8f }, { x (Fx::reverb, "size"), 80 }, { x (Fx::reverb, "predelay"), 14 }, { x (Fx::reverb, "tone"), 15 }, { x (Fx::reverb, "duck"), 15 }, { x (Fx::reverb, "mix"), 0 },
         { ids::macro (0), 70 }, { ids::macro (1), 45 }, { ids::macro (2), 45 }, { ids::macro (3), 10 }, { ids::macro (4), 22 }, { ids::macro (5), 45 }, { ids::macro (6), 55 },
-        { ids::voice ("voices"), 14 }, { ids::voice ("drift"), 14 }, { ids::voice ("spread"), 32 }, { ids::voice ("vel"), 65 }, { ids::voice ("quality"), 0 }, { ids::voice ("warmth"), 30 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, 1.3f } },
+        { ids::voice ("voices"), 14 }, { ids::voice ("drift"), 14 }, { ids::voice ("spread"), 32 }, { ids::voice ("vel"), 65 }, { ids::voice ("quality"), 0 }, { ids::voice ("warmth"), 30 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, 1.1f } },
         [] (State& state)
         {
             content (state, 0, nullptr, nullptr, "Nylon Garden");

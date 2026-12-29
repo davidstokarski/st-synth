@@ -70,7 +70,7 @@ void addGuitars (st::PresetManager& manager)
         { ids::fx (Fx::drive, "on"), 1 }, { ids::fx (Fx::drive, "type"), is (DriveType::diode) }, { ids::fx (Fx::drive, "amount"), 30 },
         { ids::fx (Fx::eq, "on"), 1 }, { ids::fx (Fx::eq, "midfreq"), 700 }, { ids::fx (Fx::eq, "midq"), 0.8f }, { ids::fx (Fx::eq, "midgain"), 3 }, { ids::fx (Fx::eq, "highfreq"), 5000 }, { ids::fx (Fx::eq, "highgain"), -5 },
         { ids::fx (Fx::width, "on"), 1 }, { ids::fx (Fx::width, "width"), 45 }, { ids::fx (Fx::width, "mono"), 240 },
-        { ids::voice ("voices"), 6 }, { ids::voice ("drift"), 14 }, { ids::voice ("vel"), 25 }, { ids::outGain, 0.4f }, { ids::voice ("warmth"), 40 } },
+        { ids::voice ("voices"), 6 }, { ids::voice ("drift"), 14 }, { ids::voice ("vel"), 25 }, { ids::outGain, 0.3f }, { ids::voice ("warmth"), 40 } },
         [] (State& state)
         {
             content (state, 0, "Basic Shapes", nullptr, nullptr);
@@ -93,7 +93,8 @@ void addGuitars (st::PresetManager& manager)
             route (state, srcMacro + 5, s (0, "pan"), -25);
             route (state, srcMacro + 5, s (1, "pan"), 25);
             route (state, srcMacro + 5, s (1, "detune"), 40);
-            route (state, srcMacro + 5, ids::fx (Fx::width, "width"), 38);
+            route (state, srcMacro + 5, ids::fx (Fx::width, "width"), 33);
+            route (state, srcMacro + 5, s (0, "detune"), 25);
             route (state, srcEnv + 1, s (0, "w1"), 18);
             route (state, srcEnv + 1, f (0, "cutoff"), 8);
             route (state, srcLfo + 0, s (1, "w1"), 24, true);

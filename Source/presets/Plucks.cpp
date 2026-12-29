@@ -132,8 +132,9 @@ void addPlucks (st::PresetManager& manager)
             route (state, srcVelocity, f (1, "cutoff"), 18);
             route (state, srcVelocity, s (0, "w1"), -22);
             route (state, srcVelocity, s (0, "pos"), 10);
-            route (state, srcWheel, f (0, "reso"), -55);      // a hand on the string
-            route (state, srcWheel, s (1, "level"), -34);
+            route (state, srcWheel, f (0, "reso"), -40);      // a hand on the string
+            route (state, srcWheel, s (1, "level"), -20);
+            route (state, srcWheel, ids::outGain, 8);
         });
 
     // pairs of wires over a wooden box out on the porch, struck with light hammers that Bounce leaves on the string; a loose nail buzzes along.
@@ -349,9 +350,9 @@ void addPlucks (st::PresetManager& manager)
 
     // torn up and thrown: every note takes its crumbs from another place in the recording, and they come down in two octaves, now left, now right
     manager.addFactoryPreset ("Paper Confetti", "Plucks", List {
-        { s (0, "type"), is (SourceType::granular) }, { s (0, "route"), is (Route::filter1) }, { s (0, "pos"), 50 }, { s (0, "grains"), 7 }, { s (0, "size"), 62 }, { s (0, "spray"), 35 }, { s (0, "detune"), 6 }, { s (0, "level"), 76 },
+        { s (0, "type"), is (SourceType::granular) }, { s (0, "route"), is (Route::filter1) }, { s (0, "pos"), 50 }, { s (0, "grains"), 7 }, { s (0, "size"), 62 }, { s (0, "spray"), 35 }, { s (0, "detune"), 6 }, { s (0, "level"), 74 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::granular) }, { s (1, "route"), is (Route::filter1) }, { s (1, "pos"), 2 }, { s (1, "grains"), 6 }, { s (1, "size"), 70 }, { s (1, "spray"), 22 }, { s (1, "level"), 56 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 750 }, { f (0, "reso"), 8 }, { f (0, "keys"), 50 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 590 }, { f (0, "reso"), 8 }, { f (0, "keys"), 50 },
         { f (1, "on"), 1 }, { f (1, "from"), 1 }, { f (1, "type"), is (FilterType::band12) }, { f (1, "cutoff"), 1500 }, { f (1, "reso"), 40 }, { f (1, "mix"), 0 },
         { e (0, "a"), 0 }, { e (0, "d"), 520 }, { e (0, "s"), 0 }, { e (0, "r"), 420 }, { e (1, "a"), 0 }, { e (1, "d"), 160 }, { e (1, "s"), 0 }, { e (1, "r"), 160 },
         { l (0, "shape"), is (LfoShape::steps) }, { l (0, "div"), div ("1/16") }, { l (1, "div"), div ("1/8") }, { l (1, "smooth"), 2 },
@@ -360,7 +361,7 @@ void addPlucks (st::PresetManager& manager)
         { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 45 }, { x (Fx::comp, "attack"), 0.8f }, { x (Fx::comp, "release"), 90 },
         { x (Fx::delay, "on"), 1 }, { x (Fx::delay, "type"), is (DelayType::cloud) }, { x (Fx::delay, "div"), div ("1/16 D") }, { x (Fx::delay, "feedback"), 52 }, { x (Fx::delay, "width"), 90 }, { x (Fx::delay, "tone"), -5 }, { x (Fx::delay, "duck"), 35 }, { x (Fx::delay, "mix"), 0 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::ambience) }, { x (Fx::reverb, "decay"), 1.6f }, { x (Fx::reverb, "size"), 75 }, { x (Fx::reverb, "predelay"), 10 }, { x (Fx::reverb, "tone"), -5 }, { x (Fx::reverb, "duck"), 0 }, { x (Fx::reverb, "mix"), 0 },
-        { ids::voice ("drift"), 20 }, { ids::voice ("spread"), 45 }, { ids::outGain, 2.2f }, { ids::voice ("vel"), 50 }, { ids::voice ("quality"), 0 }, { ids::voice ("warmth"), 40 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 180 } },
+        { ids::voice ("drift"), 20 }, { ids::voice ("spread"), 45 }, { ids::outGain, 2.4f }, { ids::voice ("vel"), 50 }, { ids::voice ("quality"), 0 }, { ids::voice ("warmth"), 40 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 180 } },
         [] (State& state)
         {
             content (state, 0, nullptr, nullptr, "Rain Glass");
@@ -373,9 +374,10 @@ void addPlucks (st::PresetManager& manager)
             route (state, srcMacro + 1, s (0, "size"), -34);
             route (state, srcMacro + 1, s (1, "size"), -34);
             route (state, srcMacro + 2, s (1, "level"), 50);
-            route (state, srcMacro + 2, s (0, "level"), -22);
-            route (state, srcMacro + 3, e (0, "d"), 8, true);
-            route (state, srcMacro + 3, e (0, "r"), 8, true);
+            route (state, srcMacro + 2, s (0, "level"), -26);
+            route (state, srcMacro + 2, f (0, "cutoff"), 14);
+            route (state, srcMacro + 3, e (0, "d"), 5.5f, true);
+            route (state, srcMacro + 3, e (0, "r"), 6, true);
             route (state, srcMacro + 4, x (Fx::delay, "mix"), 55);
             route (state, srcMacro + 5, x (Fx::reverb, "mix"), 60);
             route (state, srcMacro + 6, f (0, "cutoff"), 30);

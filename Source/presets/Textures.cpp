@@ -38,14 +38,14 @@ void addTextures (st::PresetManager& manager)
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "route"), is (Route::direct) }, { s (2, "keys"), 0 }, { s (2, "loop"), is (Loop::pingPong) }, { s (2, "pos"), 20 }, { s (2, "lstart"), 15 }, { s (2, "lend"), 88 }, { s (2, "level"), 0 },
         { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::spectral) }, { s (3, "route"), is (Route::filter2) }, { s (3, "pos"), 30 }, { s (3, "w1t"), is (Warp::smear) }, { s (3, "w1"), 35 }, { s (3, "level"), 72 },
         { ids::sub ("on"), 1 }, { ids::sub ("level"), 30 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 330 }, { f (0, "reso"), 14 }, { f (0, "keys"), 30 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 280 }, { f (0, "reso"), 14 }, { f (0, "keys"), 30 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::band12) }, { f (1, "cutoff"), 1000 }, { f (1, "reso"), 34 }, { f (1, "keys"), 40 },
         { e (0, "a"), 300 }, { e (0, "d"), 3000 }, { e (0, "s"), 88 }, { e (0, "r"), 3000 },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::wander) }, { ids::blend ("div"), div ("2 bars") }, { ids::blend ("offset"), 18 }, { ids::blend ("focus"), 42 }, { ids::blend ("cx"), 0.56f }, { ids::blend ("cy"), 0.5f },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::nebula) }, { x (Fx::reverb, "decay"), 10.0f }, { x (Fx::reverb, "size"), 95 }, { x (Fx::reverb, "predelay"), 10 }, { x (Fx::reverb, "tone"), -5 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 15 },
         { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "highgain"), -6 }, { x (Fx::eq, "highfreq"), 5000 },
         { ids::macro (0), 55 }, { ids::macro (1), 50 }, { ids::macro (2), 45 }, { ids::macro (3), 58 }, { ids::macro (4), 36 },
-        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 28 }, { ids::voice ("spread"), 30 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 32 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 160 }, { ids::outGain, -2.8f } },
+        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 28 }, { ids::voice ("spread"), 30 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 32 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 160 }, { ids::outGain, -2 } },
         { stray (0, 0.09f), tide (1, LfoShape::sine, 0.043f), stray (2, 0.27f) }),
         [] (State& state)
         {
@@ -64,16 +64,20 @@ void addTextures (st::PresetManager& manager)
             route (state, srcLfo + 2, s (3, "level"), 20, true);
             route (state, srcLfo + 2, s (1, "level"), 16, true);
             route (state, srcRandom, s (2, "pos"), 60);
-            route (state, srcVelocity, f (0, "cutoff"), 12);
+            route (state, srcVelocity, f (0, "cutoff"), 22);
             route (state, srcMacro + 0, f (0, "cutoff"), 48);
             route (state, srcMacro + 1, s (2, "level"), 100);
             route (state, srcMacro + 1, s (1, "level"), -24);
             route (state, srcMacro + 1, s (3, "level"), -20);
-            route (state, srcMacro + 2, s (0, "size"), -50);
-            route (state, srcMacro + 2, s (0, "spray"), 50);
+            route (state, srcMacro + 2, s (0, "size"), -62);
+            route (state, srcMacro + 2, s (0, "spray"), 60);
+            route (state, srcMacro + 2, s (0, "detune"), 50);
+            route (state, srcMacro + 2, s (1, "level"), -30);
+            route (state, srcMacro + 2, s (3, "level"), -20);
+            route (state, srcMacro + 2, s (0, "level"), 20);
             route (state, srcMacro + 3, x (Fx::eq, "highgain"), 42);
             route (state, srcMacro + 3, f (1, "reso"), 25);
-            route (state, srcMacro + 4, x (Fx::reverb, "mix"), 75);
+            route (state, srcMacro + 4, x (Fx::reverb, "mix"), 62);
             route (state, srcWheel, ids::blend ("focus"), 35);
             route (state, srcWheel, f (0, "cutoff"), 15);
         });
@@ -135,7 +139,7 @@ void addTextures (st::PresetManager& manager)
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "route"), is (Route::filter2) }, { s (2, "keys"), 0 }, { s (2, "loop"), is (Loop::forward) }, { s (2, "pos"), 5 }, { s (2, "lstart"), 6 }, { s (2, "lend"), 94 }, { s (2, "level"), 15 },
         { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::spectral) }, { s (3, "route"), is (Route::filter2) }, { s (3, "pos"), 40 }, { s (3, "w1t"), is (Warp::shift) }, { s (3, "w1"), 22 }, { s (3, "w2t"), is (Warp::ringSub) }, { s (3, "w2"), 35 }, { s (3, "level"), 40 },
         { ids::sub ("on"), 1 }, { ids::sub ("oct"), 0 }, { ids::sub ("level"), 26 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 3000 }, { f (0, "reso"), 8 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 2400 }, { f (0, "reso"), 8 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::band24) }, { f (1, "cutoff"), 300 }, { f (1, "reso"), 42 }, { f (1, "drive"), 25 },
         { e (0, "a"), 500 }, { e (0, "d"), 3000 }, { e (0, "s"), 92 }, { e (0, "r"), 2000 },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::drawn) }, { ids::blend ("div"), div ("4 bars") }, { ids::blend ("offset"), 10 }, { ids::blend ("smooth"), 25 }, { ids::blend ("focus"), 34 },
@@ -144,7 +148,7 @@ void addTextures (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::chamber) }, { x (Fx::reverb, "decay"), 2.8f }, { x (Fx::reverb, "size"), 58 }, { x (Fx::reverb, "predelay"), 12 }, { x (Fx::reverb, "tone"), 5 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 0 },
         { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 180 },
         { ids::macro (0), 42 }, { ids::macro (1), 74 }, { ids::macro (2), 40 }, { ids::macro (3), 50 }, { ids::macro (4), 18 }, { ids::macro (5), 26 },
-        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 24 }, { ids::voice ("spread"), 30 }, { ids::voice ("vel"), 40 }, { ids::voice ("warmth"), 35 }, { ids::voice ("quality"), 0 }, { ids::outGain, -6.8f } },
+        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 24 }, { ids::voice ("spread"), 30 }, { ids::voice ("vel"), 40 }, { ids::voice ("warmth"), 35 }, { ids::voice ("quality"), 0 }, { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "midfreq"), 3400 }, { x (Fx::eq, "midq"), 0.7f }, { x (Fx::eq, "midgain"), -3.5f }, { ids::outGain, -5.6f } },
         { tide (0, LfoShape::steps, 0.33f), stray (1, 0.5f), tide (2, LfoShape::sine, 0.06f) }),
         [] (State& state)
         {
@@ -163,17 +167,20 @@ void addTextures (st::PresetManager& manager)
             route (state, srcLfo + 2, s (1, "pos"), 20, true);
             route (state, srcLfo + 2, f (0, "cutoff"), 8, true);
             for (int k : { 0, 2 }) route (state, srcRandom, s (k, "pos"), 65);
-            route (state, srcVelocity, s (1, "level"), 15);
+            route (state, srcVelocity, s (1, "level"), 20);
+            route (state, srcVelocity, f (0, "cutoff"), 25);
+            route (state, srcVelocity, s (3, "level"), -14);
             route (state, srcLfo + 0, f (1, "reso"), 20, true);
             route (state, srcLfo + 1, s (3, "level"), 22, true);
-            route (state, srcMacro + 0, f (1, "cutoff"), 44);
+            route (state, srcMacro + 0, f (1, "cutoff"), 34);
             route (state, srcMacro + 1, s (0, "level"), 86);
             route (state, srcMacro + 1, f (0, "cutoff"), 30);
             route (state, srcMacro + 2, s (2, "level"), 85);
             route (state, srcMacro + 3, s (3, "level"), 60);
             route (state, srcMacro + 4, x (Fx::delay, "mix"), 50);
             route (state, srcMacro + 5, x (Fx::reverb, "mix"), 62);
-            route (state, srcWheel, f (1, "cutoff"), 30);
+            route (state, srcWheel, f (1, "cutoff"), 22);
+            route (state, srcWheel, ids::outGain, 6);
         });
 
     // light on old ice, and a mile of dark water under it: bowed glass that stretches until it is no harmony any more
@@ -274,7 +281,7 @@ void addTextures (st::PresetManager& manager)
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::granular) }, { s (1, "pos"), 35 }, { s (1, "size"), 240 }, { s (1, "spray"), 26 }, { s (1, "grains"), 8 }, { s (1, "level"), 40 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::granular) }, { s (2, "pos"), 50 }, { s (2, "size"), 300 }, { s (2, "spray"), 28 }, { s (2, "grains"), 7 }, { s (2, "level"), 38 },
         { ids::sub ("on"), 1 }, { ids::sub ("level"), 28 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 320 }, { f (0, "reso"), 6 }, { f (0, "keys"), 35 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 380 }, { f (0, "reso"), 6 }, { f (0, "keys"), 35 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "cutoff"), 1500 }, { f (1, "reso"), 5 },
         { e (0, "a"), 600 }, { e (0, "d"), 3000 }, { e (0, "s"), 90 }, { e (0, "r"), 2600 },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::drawn) }, { ids::blend ("div"), div ("8 bars") }, { ids::blend ("offset"), 14 }, { ids::blend ("focus"), 42 }, { ids::blend ("wander"), 20 },
@@ -282,7 +289,7 @@ void addTextures (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::nebula) }, { x (Fx::reverb, "decay"), 7.5f }, { x (Fx::reverb, "size"), 92 }, { x (Fx::reverb, "predelay"), 25 }, { x (Fx::reverb, "tone"), -8 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 15 },
         { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 110 }, { x (Fx::width, "mono"), 160 },
         { ids::macro (0), 62 }, { ids::macro (1), 75 }, { ids::macro (2), 60 }, { ids::macro (3), 50 }, { ids::macro (4), 20 }, { ids::macro (5), 26 },
-        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 24 }, { ids::voice ("spread"), 45 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 28 }, { ids::voice ("quality"), 0 }, { ids::outGain, 0.3f } },
+        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 24 }, { ids::voice ("spread"), 45 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 28 }, { ids::voice ("quality"), 0 }, { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "midfreq"), 250 }, { x (Fx::eq, "midq"), 0.7f }, { x (Fx::eq, "midgain"), -4 }, { ids::outGain, 1.8f } },
         { stray (0, 0.11f), tide (1, LfoShape::sine, 0.047f) }),
         [] (State& state)
         {
@@ -298,7 +305,8 @@ void addTextures (st::PresetManager& manager)
             route (state, srcLfo + 1, s (2, "level"), 15, true);
             route (state, srcLfo + 1, f (1, "cutoff"), 7, true);
             route (state, srcRandom, s (0, "pos"), 60);
-            route (state, srcVelocity, f (0, "cutoff"), 12);
+            route (state, srcVelocity, f (0, "cutoff"), 26);
+            route (state, srcVelocity, f (1, "cutoff"), 14);
             route (state, srcMacro + 0, f (0, "cutoff"), 40);
             route (state, srcMacro + 0, f (1, "cutoff"), 36);
             route (state, srcMacro + 1, s (0, "level"), 50);
@@ -317,7 +325,7 @@ void addTextures (st::PresetManager& manager)
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "pos"), 30 }, { s (1, "w1t"), is (Warp::smear) }, { s (1, "w1"), 25 }, { s (1, "level"), 20 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "pos"), 25 }, { s (2, "unison"), 3 }, { s (2, "detune"), 20 }, { s (2, "level"), 80 },
         { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::granular) }, { s (3, "oct"), -1 }, { s (3, "pos"), 55 }, { s (3, "size"), 260 }, { s (3, "spray"), 24 }, { s (3, "grains"), 7 }, { s (3, "detune"), 10 }, { s (3, "level"), 74 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 2600 }, { f (0, "reso"), 5 }, { f (0, "keys"), 25 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 2000 }, { f (0, "reso"), 8 }, { f (0, "keys"), 25 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::vowel) }, { f (1, "cutoff"), 40 }, { f (1, "reso"), 42 }, { f (1, "mix"), 0 }, { f (1, "from"), 1 },
         { e (0, "a"), 260 }, { e (0, "d"), 3000 }, { e (0, "s"), 92 }, { e (0, "r"), 2200 },
         { e (1, "a"), 350 }, { e (1, "d"), 850 }, { e (1, "s"), 0 }, { e (1, "r"), 600 },
@@ -325,7 +333,7 @@ void addTextures (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::halo) }, { x (Fx::reverb, "decay"), 7.0f }, { x (Fx::reverb, "size"), 80 }, { x (Fx::reverb, "predelay"), 20 }, { x (Fx::reverb, "tone"), -12 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 10 },
         { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "lowgain"), -2 }, { x (Fx::eq, "lowfreq"), 170 }, { x (Fx::eq, "highgain"), -1 }, { x (Fx::eq, "highfreq"), 4500 },
         { ids::macro (0), 35 }, { ids::macro (1), 55 }, { ids::macro (2), 55 }, { ids::macro (3), 62 }, { ids::macro (4), 50 },
-        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 30 }, { ids::voice ("spread"), 30 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 38 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 220 }, { ids::outGain, -5.5f } },
+        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 30 }, { ids::voice ("spread"), 30 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 38 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 220 }, { ids::outGain, -5 } },
         { tide (0, LfoShape::sine, 0.07f, 30.0f), stray (1, 0.16f), stray (2, 0.41f) }),
         [] (State& state)
         {
@@ -344,7 +352,7 @@ void addTextures (st::PresetManager& manager)
             route (state, srcLfo + 1, s (0, "pan"), 20, true);
             route (state, srcLfo + 2, f (0, "cutoff"), 7, true);
             route (state, srcLfo + 2, s (2, "level"), 8, true);
-            route (state, srcVelocity, f (0, "cutoff"), 14);
+            route (state, srcVelocity, f (0, "cutoff"), 30);
             route (state, srcMacro + 0, f (1, "cutoff"), 85);
             route (state, srcMacro + 1, f (1, "mix"), 90);
             route (state, srcMacro + 2, s (1, "level"), 60);
@@ -357,21 +365,21 @@ void addTextures (st::PresetManager& manager)
 
     // hulls against a pier: each note is a blow on the plate, then the swell takes over, and nothing is in tune with anything
     manager.addFactoryPreset ("Metal Tides", "Textures", with ({
-        { s (0, "pos"), 35 }, { s (0, "w1t"), is (Warp::ringB) }, { s (0, "w1"), 0 }, { s (0, "unison"), 2 }, { s (0, "detune"), 25 }, { s (0, "level"), 24 },
+        { s (0, "pos"), 35 }, { s (0, "w1t"), is (Warp::ringB) }, { s (0, "w1"), 0 }, { s (0, "unison"), 2 }, { s (0, "detune"), 25 }, { s (0, "level"), 20 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "pos"), 55 }, { s (1, "w1t"), is (Warp::shift) }, { s (1, "w1"), 22 }, { s (1, "w2t"), is (Warp::stretch) }, { s (1, "w2"), 30 }, { s (1, "level"), 26 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::granular) }, { s (2, "reverse"), 1 }, { s (2, "pos"), 25 }, { s (2, "size"), 320 }, { s (2, "spray"), 60 }, { s (2, "grains"), 6 }, { s (2, "detune"), 35 }, { s (2, "level"), 26 },
         { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::sample) }, { s (3, "route"), is (Route::filter2) }, { s (3, "oct"), -1 }, { s (3, "w1t"), is (Warp::ringA) }, { s (3, "w1"), 0 }, { s (3, "level"), 82 },
         { ids::sub ("on"), 1 }, { ids::sub ("shape"), is (SubShape::triangle) }, { ids::sub ("route"), is (Route::filter2) }, { ids::sub ("level"), 44 },
         { f (0, "type"), is (FilterType::combMinus) }, { f (0, "cutoff"), 180 }, { f (0, "reso"), 58 }, { f (0, "mix"), 0 }, { f (0, "keys"), 0 },
-        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "cutoff"), 330 }, { f (1, "reso"), 18 }, { f (1, "keys"), 20 }, { f (1, "from"), 1 },
+        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "cutoff"), 300 }, { f (1, "reso"), 18 }, { f (1, "keys"), 20 }, { f (1, "from"), 1 },
         { e (0, "a"), 8 }, { e (0, "d"), 3500 }, { e (0, "s"), 82 }, { e (0, "r"), 2800 },
         { e (1, "a"), 900 }, { e (1, "d"), 3000 }, { e (1, "s"), 90 }, { e (1, "r"), 2800 },
         { ids::blend ("on"), 1 }, { ids::blend ("mode"), is (BlendMode::vector) }, { ids::blend ("path"), is (PathType::circle) }, { ids::blend ("div"), div ("4 bars") }, { ids::blend ("offset"), 25 }, { ids::blend ("focus"), 30 }, { ids::blend ("wander"), 25 },
-        { x (Fx::drive, "on"), 1 }, { x (Fx::drive, "type"), is (DriveType::transformer) }, { x (Fx::drive, "amount"), 8 },
+        { x (Fx::drive, "on"), 1 }, { x (Fx::drive, "type"), is (DriveType::diode) }, { x (Fx::drive, "amount"), 8 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::cathedral) }, { x (Fx::reverb, "decay"), 7.0f }, { x (Fx::reverb, "size"), 92 }, { x (Fx::reverb, "predelay"), 30 }, { x (Fx::reverb, "tone"), -4 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 15 },
         { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 },
         { ids::macro (0), 55 }, { ids::macro (1), 35 }, { ids::macro (2), 50 }, { ids::macro (3), 30 }, { ids::macro (4), 45 },
-        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 35 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 38 }, { ids::outGain, -5.5f } },
+        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 35 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 38 }, { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "midfreq"), 3300 }, { x (Fx::eq, "midq"), 0.7f }, { x (Fx::eq, "midgain"), -4 }, { ids::outGain, -4.3f } },
         { stray (0, 0.19f), tide (1, LfoShape::sine, 0.068f), tide (2, LfoShape::triangle, 0.041f) }),
         [] (State& state)
         {
@@ -388,10 +396,10 @@ void addTextures (st::PresetManager& manager)
             route (state, srcLfo + 1, s (2, "level"), 16, true);
             route (state, srcLfo + 2, s (1, "w1"), 14, true);
             route (state, srcLfo + 2, s (1, "pos"), 25, true);
-            route (state, srcVelocity, f (1, "cutoff"), 14);
+            route (state, srcVelocity, f (1, "cutoff"), 20);
             route (state, srcMacro + 0, f (1, "cutoff"), 48);
-            route (state, srcMacro + 1, s (0, "w1"), 90);
-            route (state, srcMacro + 1, s (3, "w1"), 70);
+            route (state, srcMacro + 1, s (0, "w1"), 60);
+            route (state, srcMacro + 1, s (3, "w1"), 55);
             route (state, srcMacro + 2, f (0, "mix"), 90);
             route (state, srcMacro + 3, x (Fx::drive, "amount"), 100);
             route (state, srcMacro + 4, x (Fx::reverb, "mix"), 65);
@@ -413,7 +421,7 @@ void addTextures (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::hall) }, { x (Fx::reverb, "decay"), 5.0f }, { x (Fx::reverb, "size"), 85 }, { x (Fx::reverb, "predelay"), 30 }, { x (Fx::reverb, "tone"), -10 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 25 },
         { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 110 }, { x (Fx::width, "mono"), 200 },
         { ids::macro (0), 48 }, { ids::macro (1), 30 }, { ids::macro (2), 50 }, { ids::macro (3), 40 }, { ids::macro (4), 32 }, { ids::macro (5), 32 }, { ids::macro (6), 45 },
-        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 24 }, { ids::voice ("spread"), 45 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 42 }, { ids::outGain, -11 } },
+        { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 24 }, { ids::voice ("spread"), 45 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 42 }, { ids::outGain, -9.8f } },
         { tide (0, LfoShape::steps, "1/2", 60.0f), stray (1, 0.45f), tide (2, LfoShape::steps, "1 bar"), tide (3, LfoShape::drift, 0.07f) }),
         [] (State& state)
         {
@@ -437,8 +445,9 @@ void addTextures (st::PresetManager& manager)
             route (state, srcMacro + 1, s (0, "w1"), 100);
             route (state, srcMacro + 1, s (1, "w1"), 100);
             route (state, srcMacro + 2, s (2, "level"), 95);
-            route (state, srcMacro + 3, f (0, "reso"), 60);
+            route (state, srcMacro + 3, f (0, "reso"), 45);
             route (state, srcMacro + 3, s (1, "level"), 26);
+            route (state, srcMacro + 3, ids::outGain, -4);
             route (state, srcMacro + 4, x (Fx::delay, "mix"), 50);
             route (state, srcMacro + 5, x (Fx::reverb, "mix"), 62);
             route (state, srcMacro + 6, s (3, "level"), 80);
@@ -450,7 +459,7 @@ void addTextures (st::PresetManager& manager)
         { s (0, "type"), is (SourceType::granular) }, { s (0, "pos"), 45 }, { s (0, "size"), 230 }, { s (0, "spray"), 25 }, { s (0, "grains"), 9 }, { s (0, "detune"), 22 }, { s (0, "level"), 82 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::granular) }, { s (1, "reverse"), 1 }, { s (1, "pos"), 14 }, { s (1, "size"), 420 }, { s (1, "spray"), 32 }, { s (1, "grains"), 5 }, { s (1, "level"), 60 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "route"), is (Route::filter2) }, { s (2, "keys"), 0 }, { s (2, "loop"), is (Loop::forward) }, { s (2, "pos"), 4 }, { s (2, "lstart"), 6 }, { s (2, "lend"), 94 }, { s (2, "level"), 0 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 420 }, { f (0, "reso"), 10 }, { f (0, "keys"), 25 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 480 }, { f (0, "reso"), 10 }, { f (0, "keys"), 25 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::high12) }, { f (1, "cutoff"), 2200 }, { f (1, "reso"), 12 },
         { e (0, "a"), 420 }, { e (0, "d"), 3000 }, { e (0, "s"), 88 }, { e (0, "r"), 2000 },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::drawn) }, { ids::blend ("div"), div ("4 bars") }, { ids::blend ("offset"), 8 }, { ids::blend ("focus"), 50 }, { ids::blend ("wander"), 20 },
@@ -458,7 +467,7 @@ void addTextures (st::PresetManager& manager)
         { x (Fx::chorus, "on"), 1 }, { x (Fx::chorus, "type"), is (ChorusType::vintage) }, { x (Fx::chorus, "rate"), 0.6f }, { x (Fx::chorus, "depth"), 55 }, { x (Fx::chorus, "delay"), 5 }, { x (Fx::chorus, "mix"), 12 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::chamber) }, { x (Fx::reverb, "decay"), 3.2f }, { x (Fx::reverb, "size"), 72 }, { x (Fx::reverb, "predelay"), 25 }, { x (Fx::reverb, "tone"), 0 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 0 },
         { ids::macro (0), 55 }, { ids::macro (1), 62 }, { ids::macro (2), 45 }, { ids::macro (3), 35 }, { ids::macro (4), 45 },
-        { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "highgain"), 3.5f }, { x (Fx::eq, "highfreq"), 3200 }, { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 32 }, { ids::voice ("spread"), 25 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 45 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -3.5f } },
+        { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "highgain"), 3.5f }, { x (Fx::eq, "highfreq"), 3200 }, { x (Fx::eq, "midfreq"), 250 }, { x (Fx::eq, "midq"), 0.7f }, { x (Fx::eq, "midgain"), -3 }, { ids::voice ("voices"), 8 }, { ids::voice ("drift"), 32 }, { ids::voice ("spread"), 25 }, { ids::voice ("vel"), 45 }, { ids::voice ("warmth"), 45 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -2 } },
         { stray (0, 0.13f), tide (1, LfoShape::drift, 0.5f), tide (2, LfoShape::sine, 3.0f), tide (3, LfoShape::triangle, 11.3f) }),
         [] (State& state)
         {
@@ -474,7 +483,7 @@ void addTextures (st::PresetManager& manager)
             route (state, srcLfo + 3, s (2, "level"), 28, true);
             route (state, srcLfo + 3, f (0, "cutoff"), 2.5f, true);
             route (state, srcRandom, s (2, "pos"), 60);
-            route (state, srcVelocity, f (0, "cutoff"), 12);
+            route (state, srcVelocity, f (0, "cutoff"), 22);
             route (state, srcMacro + 0, f (0, "cutoff"), 62);
             route (state, srcMacro + 1, s (2, "level"), 90);
             route (state, srcMacro + 2, s (1, "level"), 40);
@@ -500,7 +509,7 @@ void addTextures (st::PresetManager& manager)
         { x (Fx::chorus, "on"), 1 }, { x (Fx::chorus, "type"), is (ChorusType::ensemble) }, { x (Fx::chorus, "rate"), 0.12f }, { x (Fx::chorus, "depth"), 35 }, { x (Fx::chorus, "delay"), 17 }, { x (Fx::chorus, "mix"), 25 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::bloom) }, { x (Fx::reverb, "decay"), 8.0f }, { x (Fx::reverb, "size"), 88 }, { x (Fx::reverb, "predelay"), 15 }, { x (Fx::reverb, "tone"), 5 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 25 },
         { ids::macro (0), 50 }, { ids::macro (1), 45 }, { ids::macro (2), 45 }, { ids::macro (3), 30 }, { ids::macro (4), 50 }, { ids::macro (5), 48 },
-        { ids::voice ("voices"), 10 }, { ids::voice ("drift"), 18 }, { ids::voice ("vel"), 60 }, { ids::voice ("warmth"), 34 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 160 }, { ids::outGain, -4 } },
+        { ids::voice ("voices"), 10 }, { ids::voice ("drift"), 18 }, { ids::voice ("vel"), 60 }, { ids::voice ("warmth"), 34 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 160 }, { ids::outGain, -2.8f } },
         { tide (0, LfoShape::sine, 0.17f), stray (1, 0.12f), tide (2, LfoShape::sine, 0.113f) }),
         [] (State& state)
         {
@@ -522,6 +531,7 @@ void addTextures (st::PresetManager& manager)
             route (state, srcMacro + 0, f (0, "cutoff"), 46);
             route (state, srcMacro + 1, s (1, "level"), 60);
             route (state, srcMacro + 2, s (2, "level"), 60);
+            route (state, srcMacro + 2, ids::outGain, -4);
             route (state, srcMacro + 3, s (3, "detune"), 55);
             route (state, srcMacro + 3, s (3, "level"), 24);
             route (state, srcMacro + 4, ids::blend ("focus"), 92);

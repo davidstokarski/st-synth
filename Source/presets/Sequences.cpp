@@ -60,7 +60,7 @@ void addSequences (st::PresetManager& manager)
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "pos"), 32 }, { s (1, "fine"), -6 }, { s (1, "level"), 66 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "route"), is (Route::filter2) }, { s (2, "oct"), 1 }, { s (2, "pos"), 42 }, { s (2, "level"), 0 },
         { ids::sub ("on"), 1 }, { ids::sub ("level"), 26 },
-        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 150 }, { f (0, "reso"), 32 }, { f (0, "drive"), 24 }, { f (0, "keys"), 45 },
+        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 125 }, { f (0, "reso"), 32 }, { f (0, "drive"), 24 }, { f (0, "keys"), 45 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::high12) }, { f (1, "cutoff"), 800 }, { f (1, "reso"), 5 },
         { e (0, "a"), 1 }, { e (0, "d"), 280 }, { e (0, "s"), 12 }, { e (0, "r"), 100 },
         { e (1, "a"), 1 }, { e (1, "d"), 150 }, { e (1, "s"), 0 }, { e (1, "r"), 130 },
@@ -69,7 +69,7 @@ void addSequences (st::PresetManager& manager)
         { x (Fx::delay, "on"), 1 }, { x (Fx::delay, "type"), is (DelayType::tape) }, { x (Fx::delay, "div"), div ("1/8 D") }, { x (Fx::delay, "feedback"), 48 }, { x (Fx::delay, "tone"), -4 }, { x (Fx::delay, "width"), 90 }, { x (Fx::delay, "mix"), 0 }, { x (Fx::delay, "duck"), 55 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::hall) }, { x (Fx::reverb, "decay"), 3.4f }, { x (Fx::reverb, "size"), 78 }, { x (Fx::reverb, "predelay"), 28 }, { x (Fx::reverb, "tone"), -4 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 75 },
         { ids::macro (0), 45 }, { ids::macro (1), 40 }, { ids::macro (2), 40 }, { ids::macro (3), 20 }, { ids::macro (4), 40 }, { ids::macro (5), 30 }, { ids::macro (6), 45 },
-        { ids::voice ("voices"), 6 }, { ids::voice ("drift"), 16 }, { ids::voice ("vel"), 40 }, { ids::voice ("warmth"), 38 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -3 } },
+        { ids::voice ("voices"), 6 }, { ids::voice ("drift"), 16 }, { ids::voice ("vel"), 40 }, { ids::voice ("warmth"), 38 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -2.6f } },
         lfo (0, LfoShape::drawn, "1/2"), lfo (1, LfoShape::triangle, "8 bars"), lfo (2, LfoShape::drift, 0.13f)),
         [] (State& state)
         {
@@ -88,15 +88,19 @@ void addSequences (st::PresetManager& manager)
             route (state, srcLfo + 2, s (2, "pos"), 20, true);
             route (state, srcRandom, s (2, "pan"), 44, true);
             route (state, srcNote, ids::sub ("level"), -60);
-            route (state, srcVelocity, f (0, "cutoff"), 10);
+            route (state, srcVelocity, f (0, "cutoff"), 22);
             route (state, srcMacro + 0, f (0, "cutoff"), 45);
             route (state, srcMacro + 1, e (0, "d"), 30);
             route (state, srcMacro + 1, e (0, "r"), 28);
             route (state, srcMacro + 1, e (1, "d"), 28);
             route (state, srcMacro + 1, ids::outGain, -7);
-            route (state, srcMacro + 2, x (Fx::chorus, "mix"), 80);
-            route (state, srcMacro + 2, s (0, "detune"), 25);
-            route (state, srcMacro + 3, x (Fx::drive, "amount"), 65);
+            route (state, srcMacro + 2, x (Fx::chorus, "mix"), 100);
+            route (state, srcMacro + 2, s (0, "detune"), 60);
+            route (state, srcMacro + 2, x (Fx::chorus, "depth"), 45);
+            route (state, srcMacro + 2, x (Fx::width, "width"), 6);
+            route (state, srcMacro + 2, s (0, "blend"), 40);
+            route (state, srcMacro + 3, x (Fx::drive, "amount"), 85);
+            route (state, srcMacro + 3, f (0, "drive"), 40);
             route (state, srcMacro + 4, x (Fx::delay, "mix"), 52);
             route (state, srcMacro + 5, x (Fx::reverb, "mix"), 60);
             route (state, srcMacro + 6, s (2, "level"), 55);
@@ -105,7 +109,7 @@ void addSequences (st::PresetManager& manager)
             route (state, srcMacro + 5, ids::outGain, 5);
         });
 
-    // a silver box with a temper: slides where the notes hold on, accents where a step is hit hard, and no two bars of the same mood
+    // a small box with a temper: slides where the notes hold on, accents where a step is hit hard, and no two bars of the same mood
     manager.addFactoryPreset ("Acid Ferry", "Sequences", with ({
         { ids::clipOn, 1 }, { ids::voice ("mode"), 1 }, { ids::voice ("legato"), 1 }, { ids::voice ("glide"), 62 },
         { s (0, "oct"), -1 }, { s (0, "pos"), 66 }, { s (0, "random"), 0 }, { s (0, "level"), 84 },
@@ -141,8 +145,8 @@ void addSequences (st::PresetManager& manager)
             route (state, srcMacro + 1, f (0, "reso"), 52);
             route (state, srcMacro + 2, e (1, "d"), 45);
             route (state, srcMacro + 3, x (Fx::drive, "amount"), 75);
-            route (state, srcMacro + 4, s (0, "pos"), 34);
-            route (state, srcMacro + 4, s (1, "level"), 45);
+            route (state, srcMacro + 4, s (0, "pos"), -60);
+            route (state, srcMacro + 4, s (1, "level"), 60);
             route (state, srcMacro + 5, x (Fx::delay, "mix"), 52);
             route (state, srcMacro + 6, x (Fx::reverb, "mix"), 55);
             route (state, srcWheel, f (0, "reso"), 30);
@@ -156,7 +160,7 @@ void addSequences (st::PresetManager& manager)
         { s (0, "pos"), 78 }, { s (0, "random"), 0 }, { s (0, "level"), 80 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "oct"), -1 }, { s (1, "pos"), 24 }, { s (1, "random"), 0 }, { s (1, "level"), 0 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "route"), is (Route::filter2) }, { s (2, "pos"), 45 }, { s (2, "unison"), 4 }, { s (2, "detune"), 24 }, { s (2, "level"), 0 }, { s (2, "oct"), 1 },
-        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 140 }, { f (0, "reso"), 42 }, { f (0, "drive"), 18 }, { f (0, "keys"), 50 },
+        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 115 }, { f (0, "reso"), 42 }, { f (0, "drive"), 18 }, { f (0, "keys"), 50 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "cutoff"), 60 }, { f (1, "reso"), 22 }, { f (1, "keys"), 30 }, { f (1, "drive"), 30 },
         { e (0, "a"), 1 }, { e (0, "d"), 230 }, { e (0, "s"), 12 }, { e (0, "r"), 110 },
         { e (1, "a"), 1 }, { e (1, "d"), 62 }, { e (1, "s"), 0 }, { e (1, "r"), 80 },
@@ -166,7 +170,7 @@ void addSequences (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::nebula) }, { x (Fx::reverb, "decay"), 6.5f }, { x (Fx::reverb, "size"), 90 }, { x (Fx::reverb, "predelay"), 10 }, { x (Fx::reverb, "tone"), -6 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 78 },
         { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 45 }, { x (Fx::comp, "attack"), 2.5f }, { x (Fx::comp, "release"), 90 },
         { ids::macro (0), 45 }, { ids::macro (1), 40 }, { ids::macro (2), 55 }, { ids::macro (3), 40 }, { ids::macro (4), 45 }, { ids::macro (5), 26 }, { ids::macro (6), 70 },
-        { ids::voice ("voices"), 6 }, { ids::voice ("drift"), 16 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 38 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -0.8f } },
+        { ids::voice ("voices"), 6 }, { ids::voice ("drift"), 16 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 38 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 105 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -1 } },
         lfo (0, LfoShape::sine, "4 bars"), lfo (1, LfoShape::drawn, "4 bars"), lfo (2, LfoShape::ramp, "4 bars"), lfo (3, LfoShape::drift, 0.09f)),
         [] (State& state)
         {
@@ -187,7 +191,7 @@ void addSequences (st::PresetManager& manager)
             route (state, srcLfo + 2, s (2, "fine"), -9, true);
             route (state, srcLfo + 3, s (0, "pos"), 10, true);
             route (state, srcLfo + 3, f (0, "reso"), 9, true);
-            route (state, srcVelocity, f (0, "cutoff"), 15);
+            route (state, srcVelocity, f (0, "cutoff"), 26);
             route (state, srcMacro + 0, f (0, "cutoff"), 45);
             route (state, srcMacro + 1, e (0, "d"), 32);
             route (state, srcMacro + 1, e (1, "d"), 40);
@@ -221,7 +225,7 @@ void addSequences (st::PresetManager& manager)
         { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 36 }, { x (Fx::comp, "attack"), 1.5f }, { x (Fx::comp, "release"), 90 },
         { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 200 },
         { ids::macro (0), 70 }, { ids::macro (1), 45 }, { ids::macro (2), 40 }, { ids::macro (3), 45 }, { ids::macro (4), 38 }, { ids::macro (5), 60 },
-        { ids::voice ("voices"), 10 }, { ids::voice ("drift"), 9 }, { ids::voice ("spread"), 40 }, { ids::voice ("vel"), 65 }, { ids::voice ("warmth"), 38 }, { ids::outGain, -0.4f } },
+        { ids::voice ("voices"), 10 }, { ids::voice ("drift"), 9 }, { ids::voice ("spread"), 40 }, { ids::voice ("vel"), 65 }, { ids::voice ("warmth"), 38 }, { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "midfreq"), 3300 }, { x (Fx::eq, "midq"), 0.7f }, { x (Fx::eq, "midgain"), -3 }, { ids::outGain, 3 } },
         lfo (0, LfoShape::drift, 0.11f)),
         [] (State& state)
         {
@@ -233,15 +237,15 @@ void addSequences (st::PresetManager& manager)
             steps (state, 1, 2, "1/16", 0.9f, "12! 19? . 24 | . 15 22? . | 27 . 12! 19? | . 24 . 17 | 22? . 29 . | 12! 19? . 24 | . 15 22? . | 27 . 31? 34?");
             steps (state, 2, 2, "1/16", 0.9f, "12,19! . . . | 27 . 24? . | . . 22 . | 19? . . 15 | 8,15! . . . | 24 . 22? . | . 19 . . | 17? . 22 .");
             steps (state, 3, 2, "1/8 T", 0.9f, "12! 19 24? | 27 24? 19 | 22! 19? 15 | 24 . 31? | 10! 17 22? | 26 22? 17 | 19! 15? 12 | 27 . 34?");
-            route (state, srcEnv + 1, s (0, "w1"), 21);
-            route (state, srcVelocity, s (0, "w1"), 13);
+            route (state, srcEnv + 1, s (0, "w1"), 19);
+            route (state, srcVelocity, s (0, "w1"), 12);
             route (state, srcLfo + 0, s (0, "w1"), 5, true);
             route (state, srcLfo + 0, s (2, "pos"), 25, true);
-            route (state, srcNote, s (0, "w1"), -14);
-            route (state, srcMacro + 0, s (0, "w1"), 20);
-            route (state, srcMacro + 1, e (0, "d"), 32);
-            route (state, srcMacro + 1, ids::outGain, -6);
-            route (state, srcMacro + 1, e (0, "r"), 38);
+            route (state, srcNote, s (0, "w1"), -24);
+            route (state, srcMacro + 0, s (0, "w1"), 15);
+            route (state, srcMacro + 1, e (0, "d"), 26);
+            route (state, srcMacro + 1, ids::outGain, -9);
+            route (state, srcMacro + 1, e (0, "r"), 30);
             route (state, srcMacro + 1, e (1, "d"), 34);
             route (state, srcMacro + 2, s (2, "level"), 82);
             route (state, srcMacro + 3, x (Fx::delay, "mix"), 52);
@@ -268,7 +272,7 @@ void addSequences (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::cathedral) }, { x (Fx::reverb, "decay"), 2.2f }, { x (Fx::reverb, "size"), 70 }, { x (Fx::reverb, "predelay"), 0 }, { x (Fx::reverb, "tone"), -45 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 82 },
         { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 140 }, { x (Fx::width, "mono"), 200 },
         { ids::macro (0), 50 }, { ids::macro (1), 35 }, { ids::macro (2), 50 }, { ids::macro (3), 35 }, { ids::macro (4), 30 }, { ids::macro (5), 22 }, { ids::macro (6), 55 },
-        { ids::voice ("drift"), 3 }, { ids::voice ("vel"), 50 }, { ids::voice ("warmth"), 45 }, { ids::outGain, 1.3f } },
+        { ids::voice ("drift"), 3 }, { ids::voice ("vel"), 50 }, { ids::voice ("warmth"), 45 }, { ids::outGain, 2.2f } },
         lfo (0, LfoShape::drift, 0.12f), lfo (1, LfoShape::square, "1/8")),
         [] (State& state)
         {
@@ -288,9 +292,10 @@ void addSequences (st::PresetManager& manager)
             route (state, srcMacro + 0, f (0, "cutoff"), 45);
             route (state, srcMacro + 1, e (1, "d"), 40);
             route (state, srcMacro + 2, ids::sub ("level"), 60);
+            route (state, srcMacro + 2, ids::outGain, -3);
             route (state, srcMacro + 3, x (Fx::drive, "amount"), 70);
-            route (state, srcMacro + 4, f (0, "reso"), 72);
-            route (state, srcMacro + 4, f (0, "drive"), 35);
+            route (state, srcMacro + 4, f (0, "reso"), 62);
+            route (state, srcMacro + 4, f (0, "drive"), 15);
             route (state, srcMacro + 5, x (Fx::reverb, "mix"), 48);
             route (state, srcMacro + 6, s (1, "level"), 90);
             route (state, srcWheel, f (0, "cutoff"), 25);
@@ -334,7 +339,9 @@ void addSequences (st::PresetManager& manager)
             route (state, srcLfo + 1, f (1, "cutoff"), 92);
             route (state, srcLfo + 2, f (0, "cutoff"), 72);
             route (state, srcLfo + 2, s (3, "coarse"), 26);
-            route (state, srcVelocity, s (0, "pos"), 8);
+            route (state, srcVelocity, s (0, "pos"), 34);
+            route (state, srcVelocity, s (1, "pos"), 20);
+            route (state, srcVelocity, s (3, "level"), 10);
             route (state, srcMacro + 0, s (0, "pos"), 84);
             route (state, srcMacro + 1, s (1, "level"), 88);
             route (state, srcMacro + 2, x (Fx::drive, "amount"), 88);
@@ -352,16 +359,16 @@ void addSequences (st::PresetManager& manager)
         { s (0, "type"), is (SourceType::sample) }, { s (0, "w1t"), is (Warp::drive) }, { s (0, "level"), 84 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "route"), is (Route::filter2) }, { s (1, "oct"), 2 }, { s (1, "pos"), 12 }, { s (1, "random"), 0 }, { s (1, "level"), 0 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "route"), is (Route::filter2) }, { s (2, "keys"), 0 }, { s (2, "root"), 89 }, { s (2, "pos"), 30 }, { s (2, "random"), 100 }, { s (2, "level"), 0 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 720 }, { f (0, "reso"), 5 }, { f (0, "keys"), 40 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 640 }, { f (0, "reso"), 5 }, { f (0, "keys"), 40 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 200 }, { f (1, "reso"), 6 }, { f (1, "keys"), 40 },
         { e (0, "a"), 0 }, { e (0, "d"), 260 }, { e (0, "s"), 0 }, { e (0, "r"), 200 },
         { e (1, "a"), 0 }, { e (1, "d"), 60 }, { e (1, "s"), 0 }, { e (1, "r"), 60 },
         { x (Fx::chorus, "on"), 1 }, { x (Fx::chorus, "type"), is (ChorusType::dimension) }, { x (Fx::chorus, "rate"), 0.2f }, { x (Fx::chorus, "depth"), 35 }, { x (Fx::chorus, "delay"), 13 }, { x (Fx::chorus, "mix"), 30 },
         { x (Fx::delay, "on"), 1 }, { x (Fx::delay, "type"), is (DelayType::bucket) }, { x (Fx::delay, "div"), div ("1/8 D") }, { x (Fx::delay, "feedback"), 45 }, { x (Fx::delay, "tone"), 8 }, { x (Fx::delay, "width"), 85 }, { x (Fx::delay, "mix"), 0 }, { x (Fx::delay, "duck"), 35 },
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::chamber) }, { x (Fx::reverb, "decay"), 1.9f }, { x (Fx::reverb, "size"), 48 }, { x (Fx::reverb, "predelay"), 12 }, { x (Fx::reverb, "tone"), 8 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 50 },
-        { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 40 }, { x (Fx::comp, "attack"), 0.8f }, { x (Fx::comp, "release"), 90 },
-        { ids::macro (0), 60 }, { ids::macro (1), 50 }, { ids::macro (2), 45 }, { ids::macro (3), 15 }, { ids::macro (4), 35 }, { ids::macro (5), 35 }, { ids::macro (6), 50 },
-        { ids::voice ("voices"), 12 }, { ids::voice ("drift"), 9 }, { ids::voice ("spread"), 35 }, { ids::voice ("vel"), 70 }, { ids::voice ("warmth"), 32 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 110 }, { x (Fx::width, "mono"), 150 }, { ids::outGain, -1 } },
+        { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 50 }, { x (Fx::comp, "attack"), 0.1f }, { x (Fx::comp, "release"), 90 },
+        { ids::macro (0), 55 }, { ids::macro (1), 50 }, { ids::macro (2), 45 }, { ids::macro (3), 15 }, { ids::macro (4), 35 }, { ids::macro (5), 35 }, { ids::macro (6), 50 },
+        { ids::voice ("voices"), 12 }, { ids::voice ("drift"), 9 }, { ids::voice ("spread"), 35 }, { ids::voice ("vel"), 70 }, { ids::voice ("warmth"), 32 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 110 }, { x (Fx::width, "mono"), 150 }, { x (Fx::eq, "on"), 1 }, { x (Fx::eq, "highgain"), 0 }, { x (Fx::eq, "highfreq"), 3000 }, { ids::outGain, 1.6f } },
         lfo (0, LfoShape::square, "1/8"), lfo (1, LfoShape::drift, 0.14f)),
         [] (State& state)
         {
@@ -377,11 +384,13 @@ void addSequences (st::PresetManager& manager)
             route (state, srcLfo + 0, s (2, "pan"), -46, true);
             route (state, srcLfo + 0, s (2, "coarse"), 3, true);
             route (state, srcLfo + 1, f (0, "cutoff"), 7, true);
-            route (state, srcVelocity, f (0, "cutoff"), 16);
-            route (state, srcMacro + 0, f (0, "cutoff"), 42);
+            route (state, srcVelocity, f (0, "cutoff"), 26);
+            route (state, srcMacro + 0, f (0, "cutoff"), 55);
+            route (state, srcMacro + 0, x (Fx::eq, "highgain"), 30);
             route (state, srcMacro + 1, s (1, "level"), 92);
-            route (state, srcMacro + 2, e (0, "d"), 42);
-            route (state, srcMacro + 2, e (0, "r"), 35);
+            route (state, srcMacro + 2, e (0, "d"), 34);
+            route (state, srcMacro + 2, e (0, "r"), 28);
+            route (state, srcMacro + 2, ids::outGain, -3);
             route (state, srcMacro + 3, s (0, "w1"), 85);
             route (state, srcMacro + 4, x (Fx::delay, "mix"), 50);
             route (state, srcMacro + 5, x (Fx::reverb, "mix"), 55);
@@ -395,7 +404,7 @@ void addSequences (st::PresetManager& manager)
         { ids::clipOn, 1 }, { ids::chord ("one"), 1 }, { ids::key, 4 }, { ids::scale, 1 }, { ids::chord ("size"), 2 }, { ids::chord ("spread"), 25 }, { ids::strum ("time"), 9 },
         { s (0, "pos"), 48 }, { s (0, "unison"), 4 }, { s (0, "detune"), 24 }, { s (0, "pan"), -28 }, { s (0, "level"), 70 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::sample) }, { s (1, "route"), is (Route::filter2) }, { s (1, "pan"), 34 }, { s (1, "level"), 0 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 300 }, { f (0, "reso"), 22 }, { f (0, "drive"), 18 }, { f (0, "keys"), 25 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 250 }, { f (0, "reso"), 22 }, { f (0, "drive"), 18 }, { f (0, "keys"), 25 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::peak) }, { f (1, "cutoff"), 2400 }, { f (1, "reso"), 28 },
         { e (0, "a"), 1 }, { e (0, "d"), 150 }, { e (0, "s"), 0 }, { e (0, "r"), 90 },
         { e (1, "a"), 1 }, { e (1, "d"), 110 }, { e (1, "s"), 0 }, { e (1, "r"), 100 },
@@ -405,7 +414,7 @@ void addSequences (st::PresetManager& manager)
         { x (Fx::reverb, "on"), 1 }, { x (Fx::reverb, "type"), is (ReverbType::plate) }, { x (Fx::reverb, "decay"), 2.4f }, { x (Fx::reverb, "size"), 65 }, { x (Fx::reverb, "predelay"), 25 }, { x (Fx::reverb, "tone"), 0 }, { x (Fx::reverb, "mix"), 0 }, { x (Fx::reverb, "duck"), 65 },
         { x (Fx::comp, "on"), 1 }, { x (Fx::comp, "amount"), 42 }, { x (Fx::comp, "attack"), 2 }, { x (Fx::comp, "release"), 110 },
         { ids::macro (0), 65 }, { ids::macro (1), 60 }, { ids::macro (2), 45 }, { ids::macro (3), 40 }, { ids::macro (4), 32 }, { ids::macro (5), 35 },
-        { ids::voice ("voices"), 12 }, { ids::voice ("drift"), 14 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 38 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 220 }, { ids::outGain, 0.3f } },
+        { ids::voice ("voices"), 12 }, { ids::voice ("drift"), 14 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 38 }, { ids::voice ("quality"), 0 }, { x (Fx::width, "on"), 1 }, { x (Fx::width, "width"), 100 }, { x (Fx::width, "mono"), 220 }, { ids::outGain, 2.4f } },
         lfo (0, LfoShape::steps, "1 bar"), lfo (1, LfoShape::drift, 0.1f)),
         [] (State& state)
         {
@@ -419,10 +428,10 @@ void addSequences (st::PresetManager& manager)
             route (state, srcEnv + 1, f (0, "cutoff"), 33);
             route (state, srcLfo + 0, f (0, "cutoff"), 7, true);
             route (state, srcLfo + 1, s (0, "pos"), 24, true);
-            route (state, srcVelocity, f (0, "cutoff"), 15);
+            route (state, srcVelocity, f (0, "cutoff"), 28);
             route (state, srcMacro + 0, f (0, "cutoff"), 40);
             route (state, srcMacro + 1, s (1, "level"), 96);
-            route (state, srcMacro + 2, e (0, "d"), 40);
+            route (state, srcMacro + 2, e (0, "d"), 34);
             route (state, srcMacro + 2, e (1, "d"), 30);
             route (state, srcMacro + 2, e (0, "r"), 25);
             route (state, srcMacro + 3, s (0, "detune"), 32);
@@ -432,7 +441,7 @@ void addSequences (st::PresetManager& manager)
             route (state, srcWheel, e (0, "d"), 25);
             route (state, srcWheel, e (1, "d"), 30);
             route (state, srcWheel, x (Fx::delay, "feedback"), 25);
-            route (state, srcMacro + 2, ids::outGain, -4);
+            route (state, srcMacro + 2, ids::outGain, -9);
         });
 
     // no step like the one before: every note throws its own place, colour and length, and the springs of the box answer
@@ -535,12 +544,12 @@ void addSequences (st::PresetManager& manager)
     // lights that come and go over a field: slowly up and down, each one swelling, glowing and ringing into the next
     manager.addFactoryPreset ("Firefly Hour", "Sequences", with ({
         { ids::arp ("on"), 1 }, { ids::arp ("mode"), is (ArpMode::upDown) }, { ids::arp ("div"), div ("1/8") }, { ids::arp ("oct"), 2 }, { ids::arp ("gate"), 100 }, { ids::chord ("one"), 1 }, { ids::key, 7 }, { ids::scale, 0 }, { ids::chord ("size"), 2 }, { ids::chord ("spread"), 60 },
-        { s (0, "type"), is (SourceType::spectral) }, { s (0, "pos"), 60 }, { s (0, "unison"), 1 }, { s (0, "detune"), 14 }, { s (0, "level"), 80 },
+        { s (0, "type"), is (SourceType::spectral) }, { s (0, "pos"), 48 }, { s (0, "unison"), 1 }, { s (0, "detune"), 14 }, { s (0, "level"), 80 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "route"), is (Route::filter2) }, { s (1, "oct"), 1 }, { s (1, "pos"), 48 }, { s (1, "w1t"), is (Warp::smear) }, { s (1, "w1"), 20 }, { s (1, "level"), 0 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "route"), is (Route::filter2) }, { s (2, "keys"), 0 }, { s (2, "loop"), is (Loop::pingPong) }, { s (2, "pos"), 10 }, { s (2, "lstart"), 10 }, { s (2, "lend"), 90 }, { s (2, "level"), 0 },
         { ids::sub ("on"), 1 }, { ids::sub ("level"), 34 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 280 }, { f (0, "reso"), 6 }, { f (0, "keys"), 50 },
-        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::high12) }, { f (1, "cutoff"), 800 }, { f (1, "reso"), 6 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 220 }, { f (0, "reso"), 6 }, { f (0, "keys"), 50 },
+        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::high12) }, { f (1, "cutoff"), 1100 }, { f (1, "reso"), 6 },
         { e (0, "a"), 6 }, { e (0, "d"), 900 }, { e (0, "s"), 0 }, { e (0, "r"), 750 },
         { e (1, "a"), 1 }, { e (1, "d"), 1100 }, { e (1, "s"), 0 }, { e (1, "r"), 900 },
         { e (2, "a"), 260 }, { e (2, "d"), 700 }, { e (2, "s"), 0 }, { e (2, "r"), 700 },
@@ -566,8 +575,11 @@ void addSequences (st::PresetManager& manager)
             route (state, srcRandom, s (1, "pos"), 25, true);
             route (state, srcRandom, s (2, "pos"), 60);
             route (state, srcNote, ids::sub ("level"), -90);
-            route (state, srcVelocity, f (0, "cutoff"), 12);
+            route (state, srcVelocity, f (0, "cutoff"), 26);
+            route (state, srcVelocity, s (0, "pos"), 8);
             route (state, srcMacro + 0, f (0, "cutoff"), 56);
+            route (state, srcMacro + 0, s (0, "pos"), 40);
+            route (state, srcMacro + 0, f (1, "cutoff"), -20);
             route (state, srcMacro + 1, e (0, "a"), 26);
             route (state, srcMacro + 2, s (1, "level"), 76);
             route (state, srcMacro + 3, x (Fx::delay, "mix"), 55);

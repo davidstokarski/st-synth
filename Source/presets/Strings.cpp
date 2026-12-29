@@ -11,19 +11,19 @@ void addStrings (st::PresetManager& manager)
     // octave above them. Every key is taken up at its own moment, and a chord that is held swells and settles
     manager.addFactoryPreset ("Evening Section", "Strings & Brass", List {
         { s (0, "type"), is (SourceType::sample) }, { s (0, "level"), 68 }, { s (0, "pos"), 2 }, { s (0, "loop"), 2 }, { s (0, "lstart"), 32 }, { s (0, "lend"), 78 },
-        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 36 }, { s (1, "pos"), 55 }, { s (1, "unison"), 6 }, { s (1, "detune"), 36 }, { s (1, "blend"), 75 },
+        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 44 }, { s (1, "pos"), 55 }, { s (1, "unison"), 6 }, { s (1, "detune"), 36 }, { s (1, "blend"), 75 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), -1 }, { s (2, "level"), 0 }, { s (2, "pos"), 30 }, { s (2, "unison"), 2 }, { s (2, "detune"), 22 }, { s (2, "blend"), 40 },
         { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::spectral) }, { s (3, "oct"), 1 }, { s (3, "level"), 14 }, { s (3, "pos"), 60 }, { s (3, "unison"), 2 }, { s (3, "detune"), 26 }, { s (3, "blend"), 100 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 700 }, { f (0, "keys"), 45 }, { f (0, "reso"), 0 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 820 }, { f (0, "keys"), 45 }, { f (0, "reso"), 0 },
         { e (0, "a"), 130 }, { e (0, "s"), 100 }, { e (0, "r"), 560 }, { e (1, "a"), 900 }, { e (1, "d"), 1900 }, { e (1, "s"), 40 }, { e (1, "r"), 600 },
         { l (0, "shape"), is (LfoShape::sine) }, { l (0, "sync"), 0 }, { l (0, "rate"), 5.3f }, { l (0, "delay"), 300 }, { l (0, "rise"), 700 },
-        { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.7f }, { l (1, "stereo"), 80 }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.17f },
-        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), is (ChorusType::ensemble) }, { fx (Fx::chorus, "rate"), 0.31f }, { fx (Fx::chorus, "depth"), 40 }, { fx (Fx::chorus, "delay"), 11 }, { fx (Fx::chorus, "mix"), 28 },
-        { fx (Fx::eq, "on"), 1 }, { fx (Fx::eq, "highfreq"), 3500 },
+        { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.7f }, { l (1, "stereo"), 80 }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.24f },
+        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), is (ChorusType::dimension) }, { fx (Fx::chorus, "rate"), 0.31f }, { fx (Fx::chorus, "depth"), 40 }, { fx (Fx::chorus, "delay"), 11 }, { fx (Fx::chorus, "mix"), 12 },
+        { fx (Fx::eq, "on"), 1 }, { fx (Fx::eq, "highfreq"), 3500 }, { fx (Fx::eq, "midfreq"), 240 }, { fx (Fx::eq, "midgain"), -2 }, { fx (Fx::eq, "midq"), 0.7f },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), is (ReverbType::hall) }, { fx (Fx::reverb, "decay"), 3.2f }, { fx (Fx::reverb, "size"), 78 }, { fx (Fx::reverb, "predelay"), 22 }, { fx (Fx::reverb, "tone"), 0 }, { fx (Fx::reverb, "mix"), 10 }, { fx (Fx::reverb, "duck"), 15 },
         { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 105 }, { fx (Fx::width, "mono"), 140 },
         { macro (0), 45 }, { macro (1), 45 }, { macro (2), 25 }, { macro (3), 15 }, { macro (4), 40 },
-        { voice ("voices"), 10 }, { voice ("vel"), 45 }, { voice ("drift"), 32 }, { voice ("spread"), 20 }, { voice ("quality"), 0 }, { voice ("warmth"), 42 }, { ids::outGain, -5.5f } },
+        { voice ("voices"), 10 }, { voice ("vel"), 45 }, { voice ("drift"), 32 }, { voice ("spread"), 20 }, { voice ("quality"), 0 }, { voice ("warmth"), 42 }, { ids::outGain, -4.9f } },
         [] (State& state)
         {
             content (state, 0, nullptr, nullptr, "Tape Strings");
@@ -35,11 +35,12 @@ void addStrings (st::PresetManager& manager)
             route (state, srcEnv + 1, s (3, "level"), 10);
             for (int i : { 1, 3 }) route (state, srcLfo + 0, s (i, "fine"), 4, true);
             route (state, srcLfo + 1, s (1, "pos"), 20, true);
-            route (state, srcLfo + 1, s (1, "level"), 12, true);
+            route (state, srcLfo + 1, s (1, "level"), 26, true);
             route (state, srcLfo + 1, s (3, "level"), 8, true);
-            route (state, srcLfo + 2, f (0, "cutoff"), 4, true);
+            route (state, srcLfo + 1, f (0, "cutoff"), 8, true);
+            route (state, srcLfo + 2, f (0, "cutoff"), 12, true);
             route (state, srcRandom, e (0, "a"), 7, true);
-            route (state, srcVelocity, f (0, "cutoff"), 15);
+            route (state, srcVelocity, f (0, "cutoff"), 24);
             route (state, srcVelocity, e (0, "a"), -8);
             route (state, srcWheel, f (0, "cutoff"), 18);
             route (state, srcWheel, s (1, "level"), 14);
@@ -85,7 +86,7 @@ void addStrings (st::PresetManager& manager)
             route (state, srcMacro + 2, fx (Fx::chorus, "mix"), 65);
             route (state, srcMacro + 2, fx (Fx::chorus, "depth"), 35);
             route (state, srcMacro + 3, fx (Fx::phaser, "mix"), 56);
-            route (state, srcMacro + 4, e (0, "a"), 42);
+            route (state, srcMacro + 4, e (0, "a"), 34);
             route (state, srcMacro + 4, e (0, "r"), 20);
             route (state, srcMacro + 5, fx (Fx::reverb, "mix"), 45);
             route (state, srcMacro + 6, s (2, "level"), 58);
@@ -182,8 +183,10 @@ void addStrings (st::PresetManager& manager)
             route (state, srcMacro + 3, s (0, "detune"), 22);
             route (state, srcMacro + 3, s (0, "blend"), 50);
             route (state, srcMacro + 3, fx (Fx::chorus, "mix"), 60);
-            route (state, srcMacro + 4, fx (Fx::drive, "amount"), 65);
+            route (state, srcMacro + 4, fx (Fx::drive, "amount"), 86);
             route (state, srcMacro + 4, fx (Fx::drive, "tone"), 14);
+            route (state, srcMacro + 4, f (0, "drive"), 50);
+            route (state, srcMacro + 4, ids::outGain, 3);
             route (state, srcMacro + 5, fx (Fx::reverb, "mix"), 44);
         });
 

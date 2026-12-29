@@ -18,24 +18,24 @@ void addPads (st::PresetManager& manager)
     manager.addFactoryPreset ("Warm Harbour", "Pads", List {
         { s (0, "type"), is (SourceType::wavetable) }, { s (0, "level"), 62 }, { s (0, "pos"), 80 }, { s (0, "unison"), 4 }, { s (0, "detune"), 26 }, { s (0, "blend"), 80 }, { s (0, "pan"), -45 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 60 }, { s (1, "pos"), 72 }, { s (1, "fine"), -5 }, { s (1, "unison"), 3 }, { s (1, "detune"), 30 }, { s (1, "blend"), 80 }, { s (1, "pan"), 45 }, { s (1, "route"), is (Route::filter2) },
-        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), -1 }, { s (2, "level"), 37 }, { s (2, "pos"), 62 }, { s (2, "route"), is (Route::both) },
-        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 400 }, { f (0, "reso"), 16 }, { f (0, "keys"), 45 }, { f (0, "drive"), 14 },
-        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::ladder) }, { f (1, "cutoff"), 340 }, { f (1, "reso"), 20 }, { f (1, "keys"), 45 }, { f (1, "drive"), 14 },
-        { e (0, "a"), 220 }, { e (0, "s"), 100 }, { e (0, "r"), 1500 }, { e (1, "a"), 1200 }, { e (1, "d"), 3000 }, { e (1, "s"), 60 }, { e (1, "r"), 1600 },
+        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), -1 }, { s (2, "level"), 44 }, { s (2, "pos"), 62 }, { s (2, "route"), is (Route::both) },
+        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 240 }, { f (0, "reso"), 16 }, { f (0, "keys"), 45 }, { f (0, "drive"), 14 },
+        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::ladder) }, { f (1, "cutoff"), 200 }, { f (1, "reso"), 20 }, { f (1, "keys"), 45 }, { f (1, "drive"), 14 },
+        { e (0, "a"), 220 }, { e (0, "s"), 100 }, { e (0, "r"), 1500 }, { e (1, "a"), 1800 }, { e (1, "d"), 3000 }, { e (1, "s"), 60 }, { e (1, "r"), 1600 },
         { l (0, "shape"), is (LfoShape::drift) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.17f }, { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.13f }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.7f },
         { fx (Fx::drive, "on"), 1 }, { fx (Fx::drive, "type"), is (DriveType::tape) }, { fx (Fx::drive, "amount"), 8 },
-        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.45f }, { fx (Fx::chorus, "depth"), 45 }, { fx (Fx::chorus, "delay"), 10 }, { fx (Fx::chorus, "mix"), 40 },
+        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), vintage }, { fx (Fx::chorus, "rate"), 0.55f }, { fx (Fx::chorus, "depth"), 45 }, { fx (Fx::chorus, "delay"), 4 }, { fx (Fx::chorus, "mix"), 45 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), hall }, { fx (Fx::reverb, "decay"), 4.5f }, { fx (Fx::reverb, "size"), 82 }, { fx (Fx::reverb, "predelay"), 14 }, { fx (Fx::reverb, "mix"), 6 }, { fx (Fx::reverb, "duck"), 15 },
         { fx (Fx::eq, "on"), 1 }, { fx (Fx::eq, "lowgain"), -2 }, { fx (Fx::eq, "lowfreq"), 130 }, { fx (Fx::eq, "highfreq"), 3500 }, { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 100 }, { fx (Fx::width, "mono"), 150 },
         { macro (0), 45 }, { macro (1), 35 }, { macro (2), 20 }, { macro (3), 25 }, { macro (4), 30 }, { macro (5), 35 },
-        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 28 }, { voice ("spread"), 25 }, { voice ("quality"), 0 }, { voice ("warmth"), 45 }, { ids::outGain, -6.5f } },
+        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 28 }, { voice ("spread"), 25 }, { voice ("quality"), 0 }, { voice ("warmth"), 45 }, { ids::outGain, -7.2f } },
         [] (State& state)
         {
             for (int bank : { 0, 1 })
             {
                 content (state, bank, "Velvet Saw", nullptr, nullptr);
-                route (state, srcLfo + bank, f (bank, "cutoff"), 11, true);
-                route (state, srcEnv + 1, f (bank, "cutoff"), 17);
+                route (state, srcLfo + bank, f (bank, "cutoff"), 15, true);
+                route (state, srcEnv + 1, f (bank, "cutoff"), 20);
                 route (state, srcVelocity, f (bank, "cutoff"), 14);
                 route (state, srcWheel, f (bank, "cutoff"), 20);
                 route (state, srcMacro + 0, f (bank, "cutoff"), 38);
@@ -57,17 +57,17 @@ void addPads (st::PresetManager& manager)
     // a wet finger on the rim: each note is rubbed awake with breath, then rings, with a prism above it that crosses the room
     manager.addFactoryPreset ("Slow Glass", "Pads", List {
         { s (0, "type"), is (SourceType::spectral) }, { s (0, "level"), 70 }, { s (0, "pos"), 20 }, { s (0, "unison"), 3 }, { s (0, "detune"), 18 }, { s (0, "blend"), 85 }, { s (0, "w1t"), is (Warp::stretch) },
-        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "oct"), 1 }, { s (1, "level"), 16 }, { s (1, "pos"), 50 }, { s (1, "unison"), 3 }, { s (1, "detune"), 28 }, { s (1, "blend"), 60 }, { s (1, "w1t"), is (Warp::stretch) },
+        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "oct"), 1 }, { s (1, "level"), 20 }, { s (1, "pos"), 50 }, { s (1, "unison"), 3 }, { s (1, "detune"), 28 }, { s (1, "blend"), 60 }, { s (1, "w1t"), is (Warp::stretch) },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "level"), 46 }, { s (2, "pos"), 2 },
-        { f (0, "type"), is (FilterType::high12) }, { f (0, "cutoff"), 130 }, { f (0, "keys"), 50 }, { f (0, "reso"), 0 },
-        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "from"), 1 }, { f (1, "cutoff"), 2000 }, { f (1, "keys"), 40 }, { f (1, "reso"), 6 },
+        { f (0, "type"), is (FilterType::high12) }, { f (0, "cutoff"), 200 }, { f (0, "keys"), 50 }, { f (0, "reso"), 0 },
+        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "from"), 1 }, { f (1, "cutoff"), 2800 }, { f (1, "keys"), 40 }, { f (1, "reso"), 6 },
         { e (0, "a"), 380 }, { e (0, "s"), 100 }, { e (0, "r"), 2400 }, { e (1, "a"), 1400 }, { e (1, "d"), 1 }, { e (1, "s"), 100 }, { e (1, "r"), 2000 },
         { l (0, "shape"), is (LfoShape::drift) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.4f }, { l (1, "shape"), is (LfoShape::sine) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.11f }, { l (2, "shape"), is (LfoShape::sine) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.07f }, { l (2, "phase"), 90 },
-        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.35f }, { fx (Fx::chorus, "depth"), 42 }, { fx (Fx::chorus, "delay"), 11 }, { fx (Fx::chorus, "mix"), 40 },
+        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), dimension }, { fx (Fx::chorus, "rate"), 0.16f }, { fx (Fx::chorus, "depth"), 35 }, { fx (Fx::chorus, "delay"), 11 }, { fx (Fx::chorus, "mix"), 30 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), halo }, { fx (Fx::reverb, "decay"), 8 }, { fx (Fx::reverb, "size"), 78 }, { fx (Fx::reverb, "tone"), 5 }, { fx (Fx::reverb, "mix"), 8 }, { fx (Fx::reverb, "duck"), 15 },
         { fx (Fx::eq, "on"), 1 }, { fx (Fx::eq, "highfreq"), 5000 }, { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 100 }, { fx (Fx::width, "mono"), 170 },
         { macro (0), 35 }, { macro (1), 40 }, { macro (2), 0 }, { macro (3), 30 }, { macro (4), 45 },
-        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 22 }, { voice ("spread"), 35 }, { voice ("quality"), 0 }, { voice ("warmth"), 35 }, { ids::outGain, -2.5f } },
+        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 22 }, { voice ("spread"), 35 }, { voice ("quality"), 0 }, { voice ("warmth"), 30 }, { ids::outGain, -2.5f } },
         [] (State& state)
         {
             content (state, 0, nullptr, "Bowed Glass", nullptr);
@@ -142,21 +142,21 @@ void addPads (st::PresetManager& manager)
     // black water at night: a tide of low partials and a current underneath, and lights that ring on the surface, each key's in its own time
     manager.addFactoryPreset ("Dark Estuary", "Pads", List {
         { s (0, "type"), is (SourceType::spectral) }, { s (0, "level"), 74 }, { s (0, "pos"), 20 }, { s (0, "unison"), 3 }, { s (0, "detune"), 28 }, { s (0, "blend"), 70 },
-        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::sample) }, { s (1, "root"), 36 }, { s (1, "pos"), 10 }, { s (1, "loop"), 2 }, { s (1, "lstart"), 15 }, { s (1, "lend"), 88 }, { s (1, "level"), 72 },
-        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "level"), 66 }, { s (2, "pos"), 60 }, { s (2, "w1t"), is (Warp::smear) }, { s (2, "w1"), 20 },
-        { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::spectral) }, { s (3, "oct"), 1 }, { s (3, "level"), 54 }, { s (3, "pos"), 0 }, { s (3, "route"), is (Route::filter2) },
+        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::sample) }, { s (1, "root"), 36 }, { s (1, "pos"), 10 }, { s (1, "loop"), 2 }, { s (1, "lstart"), 15 }, { s (1, "lend"), 88 }, { s (1, "level"), 80 },
+        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "level"), 50 }, { s (2, "pos"), 60 }, { s (2, "w1t"), is (Warp::smear) }, { s (2, "w1"), 20 },
+        { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::spectral) }, { s (3, "oct"), 1 }, { s (3, "level"), 70 }, { s (3, "pos"), 0 }, { s (3, "route"), is (Route::filter2) },
         { sub ("on"), 1 }, { sub ("level"), 0 }, { sub ("oct"), -1 }, { sub ("route"), is (Route::direct) },
-        { f (0, "type"), is (FilterType::ladder) }, { f (0, "cutoff"), 300 }, { f (0, "reso"), 28 }, { f (0, "keys"), 45 }, { f (0, "drive"), 12 },
-        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "cutoff"), 1800 }, { f (1, "reso"), 10 }, { f (1, "keys"), 30 },
+        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 220 }, { f (0, "reso"), 28 }, { f (0, "keys"), 45 }, { f (0, "drive"), 12 },
+        { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low12) }, { f (1, "cutoff"), 4800 }, { f (1, "reso"), 10 }, { f (1, "keys"), 30 },
         { e (0, "a"), 600 }, { e (0, "s"), 100 }, { e (0, "r"), 2200 }, { l (0, "shape"), is (LfoShape::drift) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.3f }, { l (0, "stereo"), 40 },
-        { l (1, "shape"), is (LfoShape::ramp) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.3f }, { l (1, "smooth"), 3 }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.3f }, { l (3, "shape"), is (LfoShape::drift) }, { l (3, "sync"), 0 }, { l (3, "rate"), 1.3f },
+        { l (1, "shape"), is (LfoShape::ramp) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.22f }, { l (1, "smooth"), 3 }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.3f }, { l (3, "shape"), is (LfoShape::drift) }, { l (3, "sync"), 0 }, { l (3, "rate"), 1.3f },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::eight) }, { ids::blend ("div"), div ("4 bars") }, { ids::blend ("offset"), 18 }, { ids::blend ("focus"), 42 },
         { fx (Fx::drive, "on"), 1 }, { fx (Fx::drive, "type"), is (DriveType::transformer) }, { fx (Fx::drive, "amount"), 8 },
-        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.3f }, { fx (Fx::chorus, "depth"), 40 }, { fx (Fx::chorus, "delay"), 13 }, { fx (Fx::chorus, "mix"), 40 },
+        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.3f }, { fx (Fx::chorus, "depth"), 40 }, { fx (Fx::chorus, "delay"), 13 }, { fx (Fx::chorus, "mix"), 20 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), nebula }, { fx (Fx::reverb, "decay"), 9 }, { fx (Fx::reverb, "size"), 100 }, { fx (Fx::reverb, "tone"), -10 }, { fx (Fx::reverb, "mix"), 10 }, { fx (Fx::reverb, "duck"), 20 },
         { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 100 }, { fx (Fx::width, "mono"), 160 },
         { macro (0), 40 }, { macro (1), 25 }, { macro (2), 30 }, { macro (3), 25 }, { macro (4), 40 }, { macro (5), 45 },
-        { voice ("voices"), 8 }, { voice ("vel"), 40 }, { voice ("drift"), 25 }, { voice ("spread"), 30 }, { voice ("quality"), 0 }, { voice ("warmth"), 45 }, { ids::outGain, -3 } },
+        { voice ("voices"), 8 }, { voice ("vel"), 40 }, { voice ("drift"), 25 }, { voice ("spread"), 30 }, { voice ("quality"), 0 }, { voice ("warmth"), 45 }, { ids::outGain, -4.4f } },
         [] (State& state)
         {
             content (state, 0, nullptr, "Low Tide", nullptr);
@@ -167,7 +167,7 @@ void addPads (st::PresetManager& manager)
             route (state, srcLfo + 0, f (0, "cutoff"), 16, true);
             route (state, srcLfo + 0, s (0, "pos"), 20, true);
             route (state, srcLfo + 1, s (3, "pos"), 100);            // a bell is struck, and fades as the ramp climbs
-            route (state, srcLfo + 1, s (3, "level"), -75);
+            route (state, srcLfo + 1, s (3, "level"), -85);
             route (state, srcLfo + 2, s (3, "pan"), 60, true);
             route (state, srcLfo + 3, s (0, "level"), 26, true);
             route (state, srcLfo + 3, s (2, "level"), -26, true);
@@ -196,7 +196,7 @@ void addPads (st::PresetManager& manager)
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "oct"), 1 }, { s (1, "level"), 70 }, { s (1, "pos"), 50 }, { s (1, "unison"), 2 }, { s (1, "detune"), 20 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::granular) }, { s (2, "level"), 80 }, { s (2, "pos"), 35 }, { s (2, "size"), 200 }, { s (2, "spray"), 35 }, { s (2, "grains"), 10 },
         { s (3, "on"), 1 }, { s (3, "type"), is (SourceType::spectral) }, { s (3, "level"), 70 }, { s (3, "pos"), 26 }, { s (3, "w1t"), is (Warp::comb) }, { s (3, "w1"), 45 },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 430 }, { f (0, "keys"), 45 }, { f (0, "reso"), 16 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 560 }, { f (0, "keys"), 45 }, { f (0, "reso"), 16 },
         { e (0, "a"), 380 }, { e (0, "s"), 100 }, { e (0, "r"), 1800 }, { l (0, "shape"), is (LfoShape::sine) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.23f }, { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.5f }, { l (1, "stereo"), 50 },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::drawn) }, { ids::blend ("div"), div ("2 bars") }, { ids::blend ("offset"), 33 }, { ids::blend ("smooth"), 75 }, { ids::blend ("focus"), 48 },
         { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.3f }, { fx (Fx::chorus, "depth"), 40 }, { fx (Fx::chorus, "delay"), 12 }, { fx (Fx::chorus, "mix"), 35 },
@@ -204,7 +204,7 @@ void addPads (st::PresetManager& manager)
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), hall }, { fx (Fx::reverb, "decay"), 5 }, { fx (Fx::reverb, "size"), 85 }, { fx (Fx::reverb, "tone"), -5 }, { fx (Fx::reverb, "mix"), 8 }, { fx (Fx::reverb, "duck"), 15 },
         { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 100 }, { fx (Fx::width, "mono"), 150 },
         { macro (0), 50 }, { macro (1), 45 }, { macro (2), 25 }, { macro (3), 25 }, { macro (4), 35 },
-        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 22 }, { voice ("spread"), 35 }, { voice ("quality"), 0 }, { voice ("warmth"), 45 }, { ids::outGain, -7.5f } },
+        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 22 }, { voice ("spread"), 35 }, { voice ("quality"), 0 }, { voice ("warmth"), 38 }, { ids::outGain, -7.5f } },
         [] (State& state)
         {
             content (state, 0, "Night Saws", nullptr, nullptr);
@@ -276,26 +276,26 @@ void addPads (st::PresetManager& manager)
     manager.addFactoryPreset ("Pulse Meadow", "Pads", List {
         { s (0, "type"), is (SourceType::wavetable) }, { s (0, "level"), 64 }, { s (0, "pos"), 40 }, { s (0, "fine"), -8 }, { s (0, "pan"), -55 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 64 }, { s (1, "pos"), 48 }, { s (1, "fine"), 8 }, { s (1, "pan"), 55 }, { s (1, "route"), is (Route::filter2) },
-        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), 1 }, { s (2, "level"), 0 }, { s (2, "pos"), 60 }, { s (2, "route"), is (Route::both) },
+        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), 1 }, { s (2, "level"), 32 }, { s (2, "pos"), 60 }, { s (2, "route"), is (Route::both) },
         { sub ("on"), 1 }, { sub ("shape"), is (SubShape::triangle) }, { sub ("level"), 30 }, { sub ("route"), is (Route::filter1) },
-        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 340 }, { f (0, "reso"), 22 }, { f (0, "keys"), 45 }, { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 340 }, { f (1, "reso"), 22 }, { f (1, "keys"), 45 },
+        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 430 }, { f (0, "reso"), 34 }, { f (0, "keys"), 45 }, { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 430 }, { f (1, "reso"), 34 }, { f (1, "keys"), 45 },
         { e (0, "a"), 160 }, { e (0, "s"), 100 }, { e (0, "r"), 1100 }, { e (1, "a"), 500 }, { e (1, "d"), 2600 }, { e (1, "s"), 45 }, { e (1, "r"), 1100 },
         { l (0, "shape"), is (LfoShape::triangle) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.27f }, { l (1, "shape"), is (LfoShape::triangle) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.41f }, { l (1, "phase"), 90 },
-        { l (2, "shape"), is (LfoShape::sine) }, { l (2, "sync"), 0 }, { l (2, "mode"), 1 }, { l (2, "voice"), 0 }, { l (2, "rate"), 0.19f }, { l (3, "shape"), is (LfoShape::sine) }, { l (3, "sync"), 0 }, { l (3, "mode"), 1 }, { l (3, "voice"), 0 }, { l (3, "rate"), 0.19f }, { l (3, "phase"), 250 },
-        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.5f }, { fx (Fx::chorus, "depth"), 45 }, { fx (Fx::chorus, "delay"), 9 }, { fx (Fx::chorus, "mix"), 38 },
+        { l (2, "shape"), is (LfoShape::sine) }, { l (2, "sync"), 0 }, { l (2, "mode"), 1 }, { l (2, "voice"), 0 }, { l (2, "rate"), 0.26f }, { l (3, "shape"), is (LfoShape::sine) }, { l (3, "sync"), 0 }, { l (3, "mode"), 1 }, { l (3, "voice"), 0 }, { l (3, "rate"), 0.26f }, { l (3, "phase"), 250 },
+        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), dimension }, { fx (Fx::chorus, "rate"), 0.3f }, { fx (Fx::chorus, "depth"), 55 }, { fx (Fx::chorus, "delay"), 12 }, { fx (Fx::chorus, "mix"), 60 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), plate }, { fx (Fx::reverb, "decay"), 3.4f }, { fx (Fx::reverb, "size"), 70 }, { fx (Fx::reverb, "predelay"), 10 }, { fx (Fx::reverb, "mix"), 9 }, { fx (Fx::reverb, "duck"), 10 },
         { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 100 }, { fx (Fx::width, "mono"), 140 },
         { macro (0), 45 }, { macro (1), 35 }, { macro (2), 30 }, { macro (3), 35 }, { macro (4), 20 }, { macro (5), 35 },
-        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 25 }, { voice ("quality"), 0 }, { voice ("warmth"), 45 }, { ids::outGain, -7.2f } },
+        { voice ("voices"), 8 }, { voice ("vel"), 45 }, { voice ("drift"), 25 }, { voice ("quality"), 0 }, { voice ("warmth"), 38 }, { ids::outGain, -8.5f } },
         [] (State& state)
         {
-            for (int pulse : { 0, 1, 2 }) { content (state, pulse, "Pulse Width", nullptr, nullptr); route (state, srcLfo + pulse % 2, s (pulse, "pos"), 36, true); }
+            for (int pulse : { 0, 1, 2 }) { content (state, pulse, "Pulse Width", nullptr, nullptr); route (state, srcLfo + pulse % 2, s (pulse, "pos"), 42, true); }
             macros (state, { "Open", "Edge", "Motion", "Octave", "Swell", "Space" });
             for (int side : { 0, 1 })
             {
                 route (state, srcEnv + 1, f (side, "cutoff"), 16);
-                route (state, srcLfo + 2 + side, f (side, "cutoff"), 11, true);
-                route (state, srcVelocity, f (side, "cutoff"), 13);
+                route (state, srcLfo + 2 + side, f (side, "cutoff"), 19, true);
+                route (state, srcVelocity, f (side, "cutoff"), 22);
                 route (state, srcWheel, f (side, "cutoff"), 20);
                 route (state, srcMacro + 0, f (side, "cutoff"), 40);
                 route (state, srcMacro + 1, f (side, "reso"), 62);
@@ -305,7 +305,7 @@ void addPads (st::PresetManager& manager)
             route (state, srcMacro + 2, fx (Fx::chorus, "rate"), 18);
             route (state, srcMacro + 2, fx (Fx::chorus, "mix"), 50);
             route (state, srcMacro + 3, s (2, "level"), 62);
-            route (state, srcMacro + 3, ids::outGain, -5);
+            route (state, srcMacro + 3, ids::outGain, -11);
             route (state, srcMacro + 4, e (0, "a"), 26);
             route (state, srcMacro + 5, fx (Fx::reverb, "mix"), 48);
         });
@@ -355,8 +355,8 @@ void addPads (st::PresetManager& manager)
 
     // a wall of saws that draws back on every beat of the song, and leaves foam and a rush of the room where it was. Pump takes away the bank that stays
     manager.addFactoryPreset ("Tidal Pump", "Pads", List {
-        { s (0, "type"), is (SourceType::wavetable) }, { s (0, "level"), 74 }, { s (0, "pos"), 35 }, { s (0, "unison"), 7 }, { s (0, "detune"), 32 }, { s (0, "blend"), 90 },
-        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 72 }, { s (1, "pos"), 40 }, { s (1, "unison"), 5 }, { s (1, "detune"), 28 }, { s (1, "blend"), 90 },
+        { s (0, "type"), is (SourceType::wavetable) }, { s (0, "level"), 74 }, { s (0, "pos"), 65 }, { s (0, "unison"), 7 }, { s (0, "detune"), 32 }, { s (0, "blend"), 90 },
+        { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 72 }, { s (1, "pos"), 70 }, { s (1, "unison"), 5 }, { s (1, "detune"), 28 }, { s (1, "blend"), 90 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "oct"), 1 }, { s (2, "level"), 0 }, { s (2, "pos"), 25 }, { s (2, "route"), is (Route::direct) }, { s (2, "w1t"), is (Warp::lowCut) }, { s (2, "w1"), 60 },
         { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 175 }, { f (0, "reso"), 24 }, { f (0, "keys"), 35 }, { f (0, "drive"), 10 },
         { e (0, "a"), 20 }, { e (0, "s"), 100 }, { e (0, "r"), 600 }, { e (1, "a"), 3500 }, { e (1, "d"), 1 }, { e (1, "s"), 100 }, { e (1, "r"), 800 },
@@ -365,7 +365,7 @@ void addPads (st::PresetManager& manager)
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), hall }, { fx (Fx::reverb, "decay"), 3.4f }, { fx (Fx::reverb, "size"), 80 }, { fx (Fx::reverb, "predelay"), 0 }, { fx (Fx::reverb, "mix"), 6 }, { fx (Fx::reverb, "duck"), 40 },
         { fx (Fx::eq, "on"), 1 }, { fx (Fx::eq, "highgain"), 2 }, { fx (Fx::eq, "highfreq"), 7000 }, { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 110 }, { fx (Fx::width, "mono"), 150 },
         { macro (0), 55 }, { macro (1), 65 }, { macro (2), 40 }, { macro (3), 35 }, { macro (4), 35 },
-        { voice ("voices"), 8 }, { voice ("vel"), 40 }, { voice ("drift"), 18 }, { voice ("quality"), 0 }, { voice ("warmth"), 50 }, { ids::outGain, -5 } },
+        { voice ("voices"), 8 }, { voice ("vel"), 40 }, { voice ("drift"), 18 }, { voice ("quality"), 0 }, { voice ("warmth"), 50 }, { ids::outGain, -5.9f } },
         [] (State& state)
         {
             for (int bank : { 0, 1 }) { content (state, bank, "Night Saws", nullptr, nullptr); route (state, srcMacro + 2, s (bank, "detune"), 32); }
@@ -434,17 +434,17 @@ void addPads (st::PresetManager& manager)
 
     // reeds in hollow wood: breath starts each note, a comb in tune with the key keeps the odd partials, then a filter that opens
     manager.addFactoryPreset ("Hollow Season", "Pads", List {
-        { s (0, "type"), is (SourceType::wavetable) }, { s (0, "level"), 62 }, { s (0, "pos"), 26 }, { s (0, "unison"), 3 }, { s (0, "detune"), 26 }, { s (0, "blend"), 85 },
+        { s (0, "type"), is (SourceType::wavetable) }, { s (0, "level"), 62 }, { s (0, "pos"), 32 }, { s (0, "unison"), 3 }, { s (0, "detune"), 26 }, { s (0, "blend"), 85 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::spectral) }, { s (1, "level"), 46 }, { s (1, "pos"), 14 }, { s (1, "fine"), 4 }, { s (1, "unison"), 2 }, { s (1, "detune"), 22 },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::spectral) }, { s (2, "oct"), 1 }, { s (2, "level"), 0 }, { s (2, "pos"), 0 }, { s (2, "route"), is (Route::direct) },
         { f (0, "type"), is (FilterType::combMinus) }, { f (0, "cutoff"), 261.6f }, { f (0, "keys"), 100 }, { f (0, "reso"), 35 }, { f (0, "mix"), 30 },
         { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "from"), 1 }, { f (1, "cutoff"), 380 }, { f (1, "keys"), 50 }, { f (1, "reso"), 16 },
         { e (0, "a"), 170 }, { e (0, "s"), 100 }, { e (0, "r"), 1100 }, { e (1, "a"), 350 }, { e (1, "d"), 1900 }, { e (1, "s"), 50 }, { e (1, "r"), 900 }, { e (2, "a"), 40 }, { e (2, "d"), 700 }, { e (2, "s"), 0 }, { e (2, "r"), 300 },
         { l (0, "shape"), is (LfoShape::sine) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.31f }, { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.5f }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 0.16f }, { l (2, "stereo"), 60 }, { l (3, "shape"), is (LfoShape::drift) }, { l (3, "sync"), 0 }, { l (3, "rate"), 1.8f },
-        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), ensemble }, { fx (Fx::chorus, "rate"), 0.4f }, { fx (Fx::chorus, "depth"), 42 }, { fx (Fx::chorus, "delay"), 10 }, { fx (Fx::chorus, "mix"), 35 },
+        { fx (Fx::chorus, "on"), 1 }, { fx (Fx::chorus, "type"), vintage }, { fx (Fx::chorus, "rate"), 0.6f }, { fx (Fx::chorus, "depth"), 40 }, { fx (Fx::chorus, "delay"), 4 }, { fx (Fx::chorus, "mix"), 40 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), chamber }, { fx (Fx::reverb, "decay"), 3 }, { fx (Fx::reverb, "size"), 78 }, { fx (Fx::reverb, "predelay"), 18 }, { fx (Fx::reverb, "tone"), 5 }, { fx (Fx::reverb, "mix"), 9 }, { fx (Fx::reverb, "duck"), 10 }, { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 100 }, { fx (Fx::width, "mono"), 180 },
         { macro (0), 50 }, { macro (1), 35 }, { macro (2), 35 }, { macro (3), 25 }, { macro (4), 35 },
-        { voice ("voices"), 8 }, { voice ("vel"), 50 }, { voice ("drift"), 32 }, { voice ("spread"), 25 }, { voice ("quality"), 0 }, { voice ("warmth"), 40 }, { ids::outGain, -8.5f } },
+        { voice ("voices"), 8 }, { voice ("vel"), 50 }, { voice ("drift"), 32 }, { voice ("spread"), 25 }, { voice ("quality"), 0 }, { voice ("warmth"), 40 }, { ids::outGain, -9.4f } },
         [] (State& state)
         {
             content (state, 0, "Hollow Reed", nullptr, nullptr);
@@ -459,8 +459,10 @@ void addPads (st::PresetManager& manager)
             route (state, srcLfo + 3, s (1, "level"), -30, true);
             route (state, srcLfo + 3, f (1, "cutoff"), 9, true);
             route (state, srcEnv + 1, f (1, "cutoff"), 14);
-            route (state, srcEnv + 2, s (2, "level"), 32);
+            route (state, srcEnv + 2, s (2, "level"), 38);
             route (state, srcVelocity, f (1, "cutoff"), 15);
+            route (state, srcVelocity, s (0, "pos"), 32);
+            route (state, srcVelocity, s (1, "level"), 16);
             route (state, srcWheel, f (1, "cutoff"), 16);
             route (state, srcWheel, s (2, "level"), 36);
             route (state, srcWheel, f (0, "mix"), 40);
@@ -481,9 +483,9 @@ void addPads (st::PresetManager& manager)
     manager.addFactoryPreset ("Iron Dusk", "Pads", List {
         { s (0, "type"), is (SourceType::spectral) }, { s (0, "level"), 74 }, { s (0, "pos"), 74 }, { s (0, "unison"), 2 }, { s (0, "detune"), 30 }, { s (0, "w1t"), is (Warp::stretch) }, { s (0, "w1"), 10 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "level"), 60 }, { s (1, "pos"), 25 }, { s (1, "w1t"), is (Warp::ringD) }, { s (1, "w1"), 15 },
-        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "root"), 36 }, { s (2, "oct"), -1 }, { s (2, "pos"), 20 }, { s (2, "loop"), 2 }, { s (2, "lstart"), 20 }, { s (2, "lend"), 85 }, { s (2, "level"), 52 }, { s (2, "route"), is (Route::filter2) },
+        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::sample) }, { s (2, "root"), 36 }, { s (2, "oct"), -1 }, { s (2, "pos"), 20 }, { s (2, "loop"), 2 }, { s (2, "lstart"), 20 }, { s (2, "lend"), 85 }, { s (2, "level"), 58 }, { s (2, "route"), is (Route::filter2) },
         { s (3, "type"), is (SourceType::spectral) }, { s (3, "semi"), 6 }, { s (3, "pos"), 40 }, { s (3, "level"), 70 },
-        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 460 }, { f (0, "keys"), 40 }, { f (0, "reso"), 38 }, { f (0, "drive"), 12 }, { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 520 }, { f (1, "reso"), 14 },
+        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 320 }, { f (0, "keys"), 40 }, { f (0, "reso"), 38 }, { f (0, "drive"), 25 }, { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 520 }, { f (1, "reso"), 14 },
         { e (0, "a"), 700 }, { e (0, "s"), 100 }, { e (0, "r"), 2600 }, { l (0, "shape"), is (LfoShape::drift) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.5f }, { l (0, "stereo"), 45 }, { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.11f }, { l (2, "shape"), is (LfoShape::drift) }, { l (2, "sync"), 0 }, { l (2, "rate"), 1.4f },
         { ids::blend ("on"), 1 }, { ids::blend ("path"), is (PathType::drawn) }, { ids::blend ("div"), div ("4 bars") }, { ids::blend ("offset"), 12 }, { ids::blend ("smooth"), 80 }, { ids::blend ("focus"), 38 }, { ids::blend ("cx"), 0.5f }, { ids::blend ("cy"), 0.8f },
         { fx (Fx::drive, "on"), 1 }, { fx (Fx::drive, "type"), is (DriveType::fold) }, { fx (Fx::drive, "amount"), 8 }, { fx (Fx::drive, "tone"), -10 },

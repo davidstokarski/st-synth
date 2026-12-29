@@ -52,7 +52,8 @@ void addLeads (st::PresetManager& manager)
             alwaysUp (state, 1);
             macros (state, { "Open", "Bite", "Fat", "Grit", "Climb", "Echo", "Space" });
             route (state, srcMacro + 0, f (0, "cutoff"), 36);
-            route (state, srcMacro + 1, f (0, "reso"), 55);
+            route (state, srcMacro + 1, f (0, "reso"), 46);
+            route (state, srcMacro + 1, ids::outGain, -2);
             route (state, srcMacro + 2, s (1, "fine"), 8);
             route (state, srcMacro + 2, sub ("level"), 45);
             route (state, srcMacro + 3, fx (Fx::drive, "amount"), 65);
@@ -77,9 +78,9 @@ void addLeads (st::PresetManager& manager)
     manager.addFactoryPreset ("Sharp Corner", "Leads", withVibrato ({
         { s (0, "type"), is (SourceType::wavetable) }, { s (0, "pos"), 60 }, { s (0, "random"), 0 }, { s (0, "pan"), -45 }, { s (0, "level"), 62 }, { s (0, "w1t"), is (Warp::sync) }, { s (0, "w1"), 22 }, { s (0, "w2t"), is (Warp::fmD) },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "pos"), 60 }, { s (1, "random"), 0 }, { s (1, "pan"), 45 }, { s (1, "level"), 62 }, { s (1, "w1t"), is (Warp::sync) }, { s (1, "w1"), 19 }, { s (1, "w2t"), is (Warp::fmD) },
-        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "pos"), 58 }, { s (2, "random"), 0 }, { s (2, "level"), 44 }, { s (2, "w2t"), is (Warp::fmD) },
-        { sub ("on"), 1 }, { sub ("shape"), is (SubShape::square) }, { sub ("level"), 40 }, { sub ("route"), is (Route::filter1) },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 560 }, { f (0, "reso"), 22 }, { f (0, "drive"), 20 }, { f (0, "keys"), 40 },
+        { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "pos"), 58 }, { s (2, "random"), 0 }, { s (2, "level"), 50 }, { s (2, "w2t"), is (Warp::fmD) },
+        { sub ("on"), 1 }, { sub ("shape"), is (SubShape::square) }, { sub ("level"), 56 }, { sub ("route"), is (Route::filter1) },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 460 }, { f (0, "reso"), 22 }, { f (0, "drive"), 20 }, { f (0, "keys"), 40 },
         { f (1, "on"), 1 }, { f (1, "from"), 1 }, { f (1, "type"), is (FilterType::high12) }, { f (1, "cutoff"), 130 }, { f (1, "reso"), 5 },
         { e (0, "a"), 2 }, { e (0, "d"), 800 }, { e (0, "s"), 84 }, { e (0, "r"), 160 },
         { l (0, "mode"), is (LfoMode::envelope) }, { l (0, "sync"), 0 }, { l (0, "rate"), 2.8f }, { l (1, "mode"), is (LfoMode::envelope) }, { l (1, "sync"), 0 }, { l (1, "rate"), 1.9f },
@@ -89,7 +90,7 @@ void addLeads (st::PresetManager& manager)
         { fx (Fx::delay, "on"), 1 }, { fx (Fx::delay, "type"), is (DelayType::bucket) }, { fx (Fx::delay, "div"), div ("1/8") }, { fx (Fx::delay, "feedback"), 36 }, { fx (Fx::delay, "tone"), 5 }, { fx (Fx::delay, "width"), 90 }, { fx (Fx::delay, "mix"), 5 }, { fx (Fx::delay, "duck"), 45 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), is (ReverbType::plate) }, { fx (Fx::reverb, "decay"), 1.9f }, { fx (Fx::reverb, "size"), 60 }, { fx (Fx::reverb, "predelay"), 24 }, { fx (Fx::reverb, "tone"), -5 }, { fx (Fx::reverb, "mix"), 5 }, { fx (Fx::reverb, "duck"), 40 },
         { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 110 }, { fx (Fx::width, "mono"), 150 },
-        { voice ("mode"), 1 }, { voice ("glide"), 45 }, { voice ("drift"), 8 }, { voice ("vel"), 40 }, { voice ("warmth"), 50 }, { ids::outGain, -5.5f } }),
+        { voice ("mode"), 1 }, { voice ("glide"), 45 }, { voice ("drift"), 8 }, { voice ("vel"), 40 }, { voice ("warmth"), 50 }, { ids::outGain, -5.7f } }),
         [] (State& state)
         {
             for (int i = 0; i < 3; ++i) content (state, i, "Basic Shapes", nullptr, nullptr);
@@ -97,12 +98,12 @@ void addLeads (st::PresetManager& manager)
             macros (state, { "Tear", "Sweep", "Open", "Grit", "Echo", "Space" });
             for (int i = 0; i < 2; ++i)
             {
-                route (state, srcLfo + i, s (i, "w1"), 42);
+                route (state, srcLfo + i, s (i, "w1"), 35);
                 route (state, srcLfo + 2 + i, s (i, "w1"), 9, true);
-                route (state, srcMacro + 0, s (i, "w1"), 32);
+                route (state, srcMacro + 0, s (i, "w1"), 24);
                 route (state, srcMacro + 1, l (i, "rate"), -28);
                 route (state, srcVelocity, s (i, "w1"), 8);
-                route (state, srcWheel, s (i, "w1"), 14);
+                route (state, srcWheel, s (i, "w1"), 10);
             }
             route (state, srcLfo + 0, f (0, "cutoff"), 18);
             route (state, srcMacro + 2, f (0, "cutoff"), 30);
@@ -110,7 +111,7 @@ void addLeads (st::PresetManager& manager)
             route (state, srcMacro + 3, fx (Fx::drive, "tone"), 14);
             route (state, srcMacro + 4, fx (Fx::delay, "mix"), 45);
             route (state, srcMacro + 5, fx (Fx::reverb, "mix"), 46);
-            route (state, srcVelocity, f (0, "cutoff"), 10);
+            route (state, srcVelocity, f (0, "cutoff"), 18);
             route (state, srcLfo + 2, f (0, "cutoff"), 5, true);
             handVibrato (state, { s (0, "w2"), s (1, "w2"), s (2, "w2") }, 30);
         });
@@ -160,7 +161,7 @@ void addLeads (st::PresetManager& manager)
         { s (0, "type"), is (SourceType::wavetable) }, { s (0, "pos"), 66.7f }, { s (0, "unison"), 7 }, { s (0, "detune"), 31 }, { s (0, "blend"), 60 }, { s (0, "level"), 74 }, { s (0, "w2t"), is (Warp::fmD) },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "oct"), 1 }, { s (1, "pos"), 60 }, { s (1, "unison"), 7 }, { s (1, "detune"), 36 }, { s (1, "blend"), 85 }, { s (1, "level"), 12 }, { s (1, "w2t"), is (Warp::fmD) },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), -1 }, { s (2, "pos"), 14 }, { s (2, "level"), 60 }, { s (2, "w2t"), is (Warp::fmD) },
-        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 310 }, { f (0, "reso"), 10 }, { f (0, "keys"), 45 },
+        { f (0, "type"), is (FilterType::low24) }, { f (0, "cutoff"), 250 }, { f (0, "reso"), 10 }, { f (0, "keys"), 45 },
         { f (1, "on"), 1 }, { f (1, "from"), 1 }, { f (1, "type"), is (FilterType::high12) }, { f (1, "cutoff"), 170 }, { f (1, "reso"), 5 }, { f (1, "keys"), 40 },
         { e (0, "a"), 3 }, { e (0, "d"), 900 }, { e (0, "s"), 84 }, { e (0, "r"), 320 }, { e (1, "a"), 0 }, { e (1, "d"), 650 }, { e (1, "s"), 35 }, { e (1, "r"), 400 }, { e (2, "a"), 1100 }, { e (2, "s"), 100 }, { e (2, "r"), 500 },
         { l (0, "shape"), is (LfoShape::drift) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.5f }, { l (0, "stereo"), 70 }, { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.9f }, { l (1, "stereo"), 100 },
@@ -192,7 +193,7 @@ void addLeads (st::PresetManager& manager)
             route (state, srcEnv + 2, s (1, "level"), 14);
             route (state, srcLfo + 0, f (0, "cutoff"), 12, true);
             route (state, srcLfo + 1, s (1, "level"), 18, true);
-            route (state, srcVelocity, f (0, "cutoff"), 13);
+            route (state, srcVelocity, f (0, "cutoff"), 22);
             route (state, srcWheel, f (0, "cutoff"), 13);
             route (state, srcWheel, s (1, "level"), 12);
             handVibrato (state, { s (0, "w2"), s (1, "w2"), s (2, "w2") }, 26);
@@ -200,9 +201,9 @@ void addLeads (st::PresetManager& manager)
 
     // a voice made of wire: every note is another syllable, the mouth never holds still, and a spring hums behind it
     manager.addFactoryPreset ("Talking Wire", "Leads", withVibrato ({
-        { s (0, "type"), is (SourceType::wavetable) }, { s (0, "pos"), 82 }, { s (0, "unison"), 3 }, { s (0, "detune"), 12 }, { s (0, "blend"), 20 }, { s (0, "level"), 74 }, { s (0, "w2t"), is (Warp::fmD) },
+        { s (0, "type"), is (SourceType::wavetable) }, { s (0, "pos"), 76 }, { s (0, "unison"), 3 }, { s (0, "detune"), 12 }, { s (0, "blend"), 20 }, { s (0, "level"), 74 }, { s (0, "w2t"), is (Warp::fmD) },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "oct"), -1 }, { s (1, "pos"), 48 }, { s (1, "level"), 28 }, { s (1, "w2t"), is (Warp::fmD) },
-        { f (0, "type"), is (FilterType::vowel) }, { f (0, "cutoff"), 90 }, { f (0, "reso"), 42 }, { f (0, "mix"), 74 }, { f (0, "drive"), 26 },
+        { f (0, "type"), is (FilterType::vowel) }, { f (0, "cutoff"), 90 }, { f (0, "reso"), 42 }, { f (0, "mix"), 84 }, { f (0, "drive"), 26 },
         { e (0, "a"), 12 }, { e (0, "d"), 700 }, { e (0, "s"), 88 }, { e (0, "r"), 180 }, { e (1, "a"), 130 }, { e (1, "d"), 460 }, { e (1, "s"), 35 }, { e (1, "r"), 250 },
         { l (0, "shape"), is (LfoShape::sine) }, { l (0, "sync"), 0 }, { l (0, "rate"), 5.2f }, { l (0, "delay"), 400 }, { l (0, "rise"), 600 },
         { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.55f },
@@ -235,9 +236,11 @@ void addLeads (st::PresetManager& manager)
             route (state, srcLfo + 1, f (0, "cutoff"), 11, true);
             route (state, srcLfo + 1, s (1, "pos"), 22, true);
             for (int i = 0; i < 2; ++i) route (state, srcLfo + 0, s (i, "fine"), 4, true);
-            route (state, srcVelocity, s (0, "pos"), 14);
+            route (state, srcVelocity, s (0, "pos"), 26);
             route (state, srcVelocity, f (0, "reso"), 12);
+            route (state, srcVelocity, f (0, "mix"), -18);
             route (state, srcWheel, f (0, "cutoff"), 26);
+            route (state, srcWheel, ids::outGain, 2);
             handVibrato (state, { s (0, "w2"), s (1, "w2") }, 30);
         });
 
@@ -264,17 +267,17 @@ void addLeads (st::PresetManager& manager)
             content (state, 2, nullptr, "Prism", nullptr);
             alwaysUp (state, 2);
             macros (state, { "Shine", "Thread", "Wide", "Soft", "Echo", "Space" });
-            route (state, srcMacro + 0, s (0, "w1"), 18);
+            route (state, srcMacro + 0, s (0, "w1"), 13);
             route (state, srcMacro + 0, f (0, "cutoff"), 6);
             route (state, srcMacro + 1, s (2, "level"), 45);
             route (state, srcMacro + 2, fx (Fx::chorus, "mix"), 78);
             route (state, srcMacro + 2, fx (Fx::chorus, "depth"), 35);
-            route (state, srcMacro + 3, e (0, "a"), 24);
-            route (state, srcMacro + 3, e (1, "a"), 38);
+            route (state, srcMacro + 3, e (0, "a"), 34);
+            route (state, srcMacro + 3, e (1, "a"), 46);
             route (state, srcMacro + 4, fx (Fx::delay, "mix"), 42);
             route (state, srcMacro + 4, fx (Fx::delay, "feedback"), 16);
             route (state, srcMacro + 5, fx (Fx::reverb, "mix"), 50);
-            route (state, srcEnv + 1, s (0, "w1"), 31);
+            route (state, srcEnv + 1, s (0, "w1"), 30);
             route (state, srcEnv + 2, s (0, "fine"), -10);
             route (state, srcEnv + 3, s (2, "level"), 74);
             route (state, srcLfo + 2, s (2, "level"), -45);
@@ -292,7 +295,7 @@ void addLeads (st::PresetManager& manager)
         { s (0, "type"), is (SourceType::wavetable) }, { s (0, "pos"), 34 }, { s (0, "random"), 0 }, { s (0, "level"), 70 }, { s (0, "w1t"), is (Warp::crush) }, { s (0, "w2t"), is (Warp::fmD) },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "pos"), 10 }, { s (1, "random"), 0 }, { s (1, "level"), 0 }, { s (1, "w1t"), is (Warp::crush) },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "oct"), -1 }, { s (2, "pos"), 0 }, { s (2, "random"), 0 }, { s (2, "level"), 50 }, { s (2, "w2t"), is (Warp::fmD) },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 9500 }, { f (0, "reso"), 5 }, { f (0, "keys"), 20 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 4200 }, { f (0, "reso"), 5 }, { f (0, "keys"), 20 },
         { e (0, "a"), 0 }, { e (0, "d"), 250 }, { e (0, "s"), 75 }, { e (0, "r"), 30 }, { e (1, "a"), 0 }, { e (1, "d"), 40 }, { e (1, "s"), 0 }, { e (1, "r"), 20 },
         { l (0, "div"), div ("1/8") }, { l (0, "smooth"), 0 }, { l (1, "shape"), is (LfoShape::triangle) }, { l (1, "sync"), 0 }, { l (1, "rate"), 1.1f }, { l (1, "mode"), is (LfoMode::free) },
         { macro (0), 30 }, { macro (1), 30 }, { macro (2), 8 }, { macro (3), 40 }, { macro (4), 45 },
@@ -318,7 +321,7 @@ void addLeads (st::PresetManager& manager)
             route (state, srcLfo + 1, s (1, "pos"), 10);
             route (state, srcEnv + 1, s (0, "coarse"), 12.5f);
             route (state, srcVelocity, s (0, "pos"), -15);
-            route (state, srcVelocity, f (0, "cutoff"), 8);
+            route (state, srcVelocity, f (0, "cutoff"), 30);
             route (state, srcWheel, s (0, "pos"), 20);
             handVibrato (state, { s (0, "w2"), s (2, "w2") }, 32);
         });
@@ -416,7 +419,7 @@ void addLeads (st::PresetManager& manager)
         { s (0, "type"), is (SourceType::spectral) }, { s (0, "route"), is (Route::filter1) }, { s (0, "pos"), 45 }, { s (0, "unison"), 2 }, { s (0, "detune"), 22 }, { s (0, "level"), 79 }, { s (0, "w1t"), is (Warp::stretch) }, { s (0, "w1"), 0 }, { s (0, "w2t"), is (Warp::fmD) },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::granular) }, { s (1, "route"), is (Route::filter1) }, { s (1, "oct"), 1 }, { s (1, "pos"), 40 }, { s (1, "grains"), 10 }, { s (1, "size"), 170 }, { s (1, "spray"), 30 }, { s (1, "level"), 72 }, { s (1, "w2t"), is (Warp::fmD) },
         { s (2, "on"), 1 }, { s (2, "type"), is (SourceType::wavetable) }, { s (2, "route"), is (Route::direct) }, { s (2, "pos"), 14 }, { s (2, "level"), 70 }, { s (2, "w2t"), is (Warp::fmD) },
-        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 6000 }, { f (0, "reso"), 8 }, { f (0, "keys"), 30 },
+        { f (0, "type"), is (FilterType::low12) }, { f (0, "cutoff"), 3600 }, { f (0, "reso"), 8 }, { f (0, "keys"), 30 },
         { e (0, "a"), 90 }, { e (0, "d"), 1500 }, { e (0, "s"), 88 }, { e (0, "r"), 800 }, { e (1, "a"), 0 }, { e (1, "d"), 900 }, { e (1, "s"), 0 }, { e (1, "r"), 500 },
         { l (0, "shape"), is (LfoShape::drift) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.8f }, { l (1, "shape"), is (LfoShape::drift) }, { l (1, "sync"), 0 }, { l (1, "rate"), 0.33f },
         { macro (0), 30 }, { macro (1), 15 }, { macro (2), 60 }, { macro (3), 25 }, { macro (4), 45 },
@@ -424,7 +427,7 @@ void addLeads (st::PresetManager& manager)
         { fx (Fx::delay, "on"), 1 }, { fx (Fx::delay, "type"), is (DelayType::cloud) }, { fx (Fx::delay, "div"), div ("1/4 D") }, { fx (Fx::delay, "feedback"), 55 }, { fx (Fx::delay, "tone"), -5 }, { fx (Fx::delay, "width"), 95 }, { fx (Fx::delay, "mix"), 5 }, { fx (Fx::delay, "duck"), 30 },
         { fx (Fx::reverb, "on"), 1 }, { fx (Fx::reverb, "type"), is (ReverbType::nebula) }, { fx (Fx::reverb, "decay"), 9 }, { fx (Fx::reverb, "size"), 92 }, { fx (Fx::reverb, "predelay"), 30 }, { fx (Fx::reverb, "tone"), 0 }, { fx (Fx::reverb, "mix"), 10 }, { fx (Fx::reverb, "duck"), 45 },
         { fx (Fx::width, "on"), 1 }, { fx (Fx::width, "width"), 105 }, { fx (Fx::width, "mono"), 160 },
-        { voice ("mode"), 1 }, { voice ("legato"), 1 }, { voice ("glide"), 240 }, { voice ("drift"), 24 }, { voice ("vel"), 45 }, { voice ("warmth"), 30 }, { ids::outGain, 0 } }),
+        { voice ("mode"), 1 }, { voice ("legato"), 1 }, { voice ("glide"), 240 }, { voice ("drift"), 24 }, { voice ("vel"), 45 }, { voice ("warmth"), 30 }, { ids::outGain, -0.4f } }),
         [] (State& state)
         {
             content (state, 0, nullptr, "Bowed Glass", nullptr);
@@ -444,8 +447,9 @@ void addLeads (st::PresetManager& manager)
             route (state, srcLfo + 0, s (0, "pos"), 36, true);
             route (state, srcLfo + 1, s (1, "pos"), 14, true);
             route (state, srcLfo + 1, s (0, "pan"), 22, true);
-            route (state, srcVelocity, f (0, "cutoff"), 12);
+            route (state, srcVelocity, f (0, "cutoff"), 26);
             route (state, srcVelocity, s (2, "pos"), 12);
+            route (state, srcVelocity, s (0, "pos"), 20);
             route (state, srcWheel, f (0, "cutoff"), 10);
             handVibrato (state, { s (0, "w2"), s (1, "w2"), s (2, "w2") }, 32);
         });
@@ -536,7 +540,7 @@ void addLeads (st::PresetManager& manager)
             route (state, srcMacro + 1, f (0, "cutoff"), -14);
             for (int i = 0; i < 2; ++i)
             {
-                route (state, srcMacro + 2, s (i, "w2"), 32);
+                route (state, srcMacro + 2, s (i, "w2"), 38);
                 route (state, srcVelocity, s (i, "pos"), 22);
                 route (state, srcLfo + 0, s (i, "fine"), i == 0 ? 3.0f : 4.5f, true);
                 route (state, srcRandom, s (i, "fine"), 3, true);
@@ -548,6 +552,7 @@ void addLeads (st::PresetManager& manager)
             route (state, srcMacro + 4, fx (Fx::delay, "mix"), 50);
             route (state, srcMacro + 4, fx (Fx::delay, "feedback"), 16);
             route (state, srcMacro + 5, fx (Fx::reverb, "mix"), 62);
+            route (state, srcMacro + 2, s (1, "fine"), 10);
             route (state, srcEnv + 1, f (0, "cutoff"), 20);
             route (state, srcEnv + 2, s (2, "level"), 88);
             route (state, srcLfo + 1, s (2, "level"), -45);

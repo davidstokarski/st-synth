@@ -65,7 +65,7 @@ void addHits (st::PresetManager& manager)
         { ids::fx (Fx::drive, "on"), 1 }, { ids::fx (Fx::drive, "type"), is (DriveType::soft) }, { ids::fx (Fx::drive, "amount"), 70 },
         { ids::fx (Fx::reverb, "on"), 1 }, { ids::fx (Fx::reverb, "type"), is (ReverbType::ambience) }, { ids::fx (Fx::reverb, "decay"), 0.45f }, { ids::fx (Fx::reverb, "size"), 40 }, { ids::fx (Fx::reverb, "predelay"), 4 }, { ids::fx (Fx::reverb, "tone"), 0 }, { ids::fx (Fx::reverb, "mix"), 0 }, { ids::fx (Fx::reverb, "duck"), 0 },
         { ids::fx (Fx::comp, "on"), 1 }, { ids::fx (Fx::comp, "amount"), 80 }, { ids::fx (Fx::comp, "attack"), 0.15f }, { ids::fx (Fx::comp, "release"), 55 },
-        { ids::voice ("mode"), 1 }, { ids::voice ("drift"), 10 }, { ids::outGain, 7 }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 30 } },
+        { ids::voice ("mode"), 1 }, { ids::voice ("drift"), 10 }, { ids::outGain, 7.4f }, { ids::voice ("vel"), 55 }, { ids::voice ("warmth"), 30 } },
         [] (State& state)
         {
             for (int i = 0; i < 2; ++i) content (state, i, "Basic Shapes", nullptr, nullptr);
@@ -79,8 +79,8 @@ void addHits (st::PresetManager& manager)
             route (state, srcMacro + 2, s (3, "level"), 100);
             route (state, srcMacro + 2, s (2, "level"), -28);
             for (int i = 0; i < 2; ++i) route (state, srcMacro + 2, s (i, "level"), -22);
-            route (state, srcMacro + 3, e (0, "d"), 24);
-            route (state, srcMacro + 3, e (0, "r"), 24);
+            route (state, srcMacro + 3, e (0, "d"), 19);
+            route (state, srcMacro + 3, e (0, "r"), 19);
             route (state, srcMacro + 4, f (0, "cutoff"), 28);
             route (state, srcMacro + 5, ids::fx (Fx::reverb, "mix"), 60);
             for (int i = 0; i < 2; ++i) { tuned (state, i, 35); route (state, srcEnv + 2, s (i, "level"), -100); }      // skins ring shorter than wires
@@ -114,7 +114,7 @@ void addHits (st::PresetManager& manager)
         { ids::fx (Fx::reverb, "on"), 1 }, { ids::fx (Fx::reverb, "type"), is (ReverbType::plate) }, { ids::fx (Fx::reverb, "decay"), 2.6f }, { ids::fx (Fx::reverb, "size"), 70 }, { ids::fx (Fx::reverb, "predelay"), 45 }, { ids::fx (Fx::reverb, "tone"), 0 }, { ids::fx (Fx::reverb, "mix"), 0 }, { ids::fx (Fx::reverb, "duck"), 25 },
         { ids::fx (Fx::comp, "on"), 1 }, { ids::fx (Fx::comp, "amount"), 40 }, { ids::fx (Fx::comp, "attack"), 0.4f }, { ids::fx (Fx::comp, "release"), 110 },
         { ids::fx (Fx::width, "on"), 1 }, { ids::fx (Fx::width, "width"), 100 }, { ids::fx (Fx::width, "mono"), 200 },
-        { ids::voice ("voices"), 3 }, { ids::voice ("drift"), 18 }, { ids::voice ("vel"), 55 }, { ids::outGain, 0 }, { ids::voice ("warmth"), 30 } },
+        { ids::voice ("voices"), 3 }, { ids::voice ("drift"), 18 }, { ids::voice ("vel"), 55 }, { ids::fx (Fx::eq, "on"), 1 }, { ids::fx (Fx::eq, "midfreq"), 3500 }, { ids::fx (Fx::eq, "midq"), 0.7f }, { ids::fx (Fx::eq, "midgain"), -2.5f }, { ids::outGain, 2 }, { ids::voice ("warmth"), 30 } },
         [] (State& state)
         {
             content (state, 0, nullptr, "Iron Sheet", nullptr);
@@ -123,12 +123,13 @@ void addHits (st::PresetManager& manager)
             content (state, 3, "Basic Shapes", nullptr, nullptr);
             Patch::writeFxOrder (state, { (int) Fx::drive, (int) Fx::comp, (int) Fx::chorus, (int) Fx::phaser, (int) Fx::delay, (int) Fx::reverb, (int) Fx::eq, (int) Fx::width });
             macros (state, { "Warp", "Open", "Pipe", "Length", "Rust", "Yard" });
-            route (state, srcMacro + 0, s (0, "w1"), 70);
+            route (state, srcMacro + 0, s (0, "w1"), 46);
             route (state, srcMacro + 0, s (2, "coarse"), 8);
+            route (state, srcMacro + 0, f (0, "cutoff"), -6);
             route (state, srcMacro + 1, f (0, "cutoff"), 34);
             route (state, srcMacro + 2, f (1, "mix"), 90);
-            route (state, srcMacro + 3, e (0, "d"), 24);
-            route (state, srcMacro + 3, e (0, "r"), 24);
+            route (state, srcMacro + 3, e (0, "d"), 18);
+            route (state, srcMacro + 3, e (0, "r"), 18);
             route (state, srcMacro + 4, ids::fx (Fx::drive, "amount"), 90);
             route (state, srcMacro + 5, ids::fx (Fx::reverb, "mix"), 50);
             route (state, srcMacro + 5, ids::fx (Fx::delay, "mix"), 34);
@@ -148,7 +149,7 @@ void addHits (st::PresetManager& manager)
     manager.addFactoryPreset ("Steam Lift", "Hits", List {
         { s (0, "type"), is (SourceType::wavetable) }, { s (0, "route"), is (Route::filter1) }, { s (0, "oct"), -2 }, { s (0, "level"), 84 }, { s (0, "pos"), 100 }, { s (0, "unison"), 7 }, { s (0, "detune"), 80 }, { s (0, "keys"), 0 }, { s (0, "random"), 100 },
         { s (1, "on"), 1 }, { s (1, "type"), is (SourceType::wavetable) }, { s (1, "route"), is (Route::filter2) }, { s (1, "oct"), -1 }, { s (1, "pos"), 66.7f }, { s (1, "unison"), 7 }, { s (1, "detune"), 45 }, { s (1, "blend"), 85 }, { s (1, "level"), 24 },
-        { f (0, "type"), is (FilterType::band12) }, { f (0, "cutoff"), 560 }, { f (0, "reso"), 18 }, { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 480 }, { f (1, "reso"), 24 },
+        { f (0, "type"), is (FilterType::band12) }, { f (0, "cutoff"), 680 }, { f (0, "reso"), 18 }, { f (1, "on"), 1 }, { f (1, "type"), is (FilterType::low24) }, { f (1, "cutoff"), 480 }, { f (1, "reso"), 24 },
         { e (0, "a"), 60 }, { e (0, "d"), 400 }, { e (0, "s"), 100 }, { e (0, "r"), 700 },
         { l (0, "shape"), is (LfoShape::ramp) }, { l (0, "mode"), is (LfoMode::envelope) }, { l (0, "sync"), 0 }, { l (0, "rate"), 0.5f },
         { l (1, "shape"), is (LfoShape::triangle) }, { l (1, "sync"), 0 }, { l (1, "rate"), 3 }, { l (1, "stereo"), 50 },
@@ -158,13 +159,15 @@ void addHits (st::PresetManager& manager)
         { ids::fx (Fx::phaser, "on"), 1 }, { ids::fx (Fx::phaser, "rate"), 0.21f }, { ids::fx (Fx::phaser, "depth"), 70 }, { ids::fx (Fx::phaser, "centre"), 1800 }, { ids::fx (Fx::phaser, "feedback"), 45 }, { ids::fx (Fx::phaser, "mix"), 38 },
         { ids::fx (Fx::reverb, "on"), 1 }, { ids::fx (Fx::reverb, "type"), is (ReverbType::bloom) }, { ids::fx (Fx::reverb, "decay"), 3.8f }, { ids::fx (Fx::reverb, "size"), 85 }, { ids::fx (Fx::reverb, "tone"), 10 }, { ids::fx (Fx::reverb, "mix"), 0 }, { ids::fx (Fx::reverb, "duck"), 45 },
         { ids::fx (Fx::width, "on"), 1 }, { ids::fx (Fx::width, "width"), 88 }, { ids::fx (Fx::width, "mono"), 200 },
-        { ids::voice ("voices"), 3 }, { ids::voice ("drift"), 18 }, { ids::outGain, -1.8f }, { ids::voice ("vel"), 40 }, { ids::voice ("warmth"), 25 } },
+        { ids::voice ("voices"), 3 }, { ids::voice ("drift"), 18 }, { ids::fx (Fx::eq, "on"), 1 }, { ids::fx (Fx::eq, "midfreq"), 3500 }, { ids::fx (Fx::eq, "midq"), 0.7f }, { ids::fx (Fx::eq, "midgain"), -3 }, { ids::outGain, -1.8f }, { ids::voice ("vel"), 40 }, { ids::voice ("warmth"), 25 } },
         [] (State& state)
         {
             content (state, 0, "Sand Grain", nullptr, nullptr);
             content (state, 1, "Basic Shapes", nullptr, nullptr);
             macros (state, { "Speed", "Whistle", "Siren", "Grit", "Space" });
-            route (state, srcMacro + 0, l (0, "rate"), 20, true);
+            route (state, srcMacro + 0, l (0, "rate"), 16, true);
+            route (state, srcMacro + 0, f (0, "cutoff"), -10);
+            route (state, srcMacro + 0, ids::outGain, 2);
             route (state, srcMacro + 1, f (0, "reso"), 75);
             route (state, srcMacro + 2, s (1, "level"), 66);
             route (state, srcMacro + 3, ids::fx (Fx::drive, "amount"), 88);
