@@ -53,7 +53,7 @@ public:
         Slope a = source, b = top, c = rest;
         for (int s = 0; s < n; ++s)
         {
-            const Float4 y = b.low (a.high (Float4 { in[0][s], in[1][s], 0.0f, 0.0f }));
+            const Float4 y = b.low (a.high (four (in[0][s], in[1][s], 0.0f, 0.0f)));
             for (int side = 0; side < 2; ++side) past[(size_t) side][(size_t) ((now + s) & mask)] = sd::lane (y, side);
         }
         for (auto& v : voices)
@@ -75,7 +75,7 @@ public:
                 }
         for (int s = 0; s < n; ++s)
         {
-            const Float4 y = c.low (Float4 { out[0][s], out[1][s], 0.0f, 0.0f });
+            const Float4 y = c.low (four (out[0][s], out[1][s], 0.0f, 0.0f));
             l[s] += gain * sd::lane (y, 0);
             r[s] += gain * sd::lane (y, 1);
         }

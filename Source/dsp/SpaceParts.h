@@ -14,6 +14,8 @@ using sd::four;
 using sd::load4;
 using sd::store4;
 constexpr int kRow = kCell + 4;
+/** Four different ones. (Not every compiler can fill a vector in braces.) */
+inline Float4 four (float a, float b, float c, float d) noexcept { const float x[] = { a, b, c, d }; return load4 (x); }
 
 /** Random numbers that are the same every time. */
 struct Dice
@@ -191,7 +193,7 @@ inline void readBetween (const Lanes& lanes, int lane, double from, double to, f
         if (juce::exactlyEqual (k, std::floor (f3)))
         {
             const float* p = lanes.read (lane, whole + (int) k + 2) + s;
-            const Float4 f = Float4 { f0, f0 + step, f0 + 2.0f * step, f3 } - four (k);
+            const Float4 f = four (f0, f0 + step, f0 + 2.0f * step, f3) - four (k);
             const Float4 a = load4 (p + 3), b = load4 (p + 2), c = load4 (p + 1), d = load4 (p);
             const Float4 c1 = half * (c - a), c2 = a - twoAndHalf * b + two * c - half * d, c3 = half * (d - a) + oneAndHalf * (b - c);
             store4 (x + s, ((c3 * f + c2) * f + c1) * f + b);

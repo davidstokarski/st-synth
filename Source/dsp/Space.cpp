@@ -98,7 +98,7 @@ struct Change
         auto even = [&] (float f) { return gain / std::sqrt (1.0f - 2.0f * strange * f * (1.0f - f)); };
         auto ease = [] (float f) { return f * f * (3.0f - 2.0f * f); };
         const float f0 = ease (fade.from), f1 = ease (fade.to), g0 = even (f0), g1 = even (f1), a0 = g0 * (1.0f - f0), a1 = g1 * (1.0f - f1), b0 = g0 * f0, b1 = g1 * f1, per = 1.0f / (float) n;
-        const Float4 dx = four ((a1 - a0) * per), dy = four ((b1 - b0) * per), next { 1.0f, 2.0f, 3.0f, 4.0f }, group = four (4.0f);
+        const Float4 dx = four ((a1 - a0) * per), dy = four ((b1 - b0) * per), next = four (1.0f, 2.0f, 3.0f, 4.0f), group = four (4.0f);
         Float4 x = four (a0) + dx * next, y = four (b0) + dy * next;
         for (int s = 0; s < n; s += 4, x += group * dx, y += group * dy) store4 (sum + s, load4 (sum + s) + x * load4 (a + s) + y * load4 (b + s));
     }
@@ -440,7 +440,7 @@ struct Space::Room
 
         // tone; lows in the middle, the rest wide
         Slope a = lowOut, b = highOut, c = sideOut;
-        const Float4 wide { k.width, k.width, k.width, k.width };
+        const Float4 wide = four (k.width);
         Float4 g = four (gain * output.from * std::sqrt (2.0f / (1.0f + k.width * k.width)));
         const Float4 dg = four (gain * output.step * part * std::sqrt (2.0f / (1.0f + k.width * k.width))), half = four (0.5f), tapOut = four (k.tapOut);
         Float4 loudest = four (0.0f);
@@ -457,7 +457,7 @@ struct Space::Room
             for (auto& x : w) x = c.high (x);
             sd::transpose (w[0], w[1], w[2], w[3]);
             const Float4 side = wide * w[0];
-            const Float4 ramp = g + dg * Float4 { 1.0f, 2.0f, 3.0f, 4.0f };
+            const Float4 ramp = g + dg * four (1.0f, 2.0f, 3.0f, 4.0f);
             g += four (4.0f) * dg;
             const Float4 x = ramp * (middle + side), y = ramp * (middle - side);
             loudest = sd::larger (loudest, sd::larger (sd::magnitude (x), sd::magnitude (y)));
@@ -558,7 +558,7 @@ struct Space::Room
                 for (int i = 0; i < kWays; ++i) store4 (z[i] + s, v[i]);
             }
         }
-        const Float4 dg = four (into.step * part), nextOnes { 1.0f, 2.0f, 3.0f, 4.0f };
+        const Float4 dg = four (into.step * part), nextOnes = four (1.0f, 2.0f, 3.0f, 4.0f);
         Float4 g = four (into.from) + dg * nextOnes;
         for (int s = 0; s < n; s += 4, g += four (4.0f) * dg)
         {
