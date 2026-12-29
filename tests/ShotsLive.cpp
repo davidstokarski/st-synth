@@ -61,7 +61,7 @@ namespace
         { "rest-chord75", velvet, show<ViewKind::chord>, 0.75f, 60, true },
         { "rest-blend",   velvet, show<ViewKind::blend>, 1.0f, 60, true },
         { "rest-blend75", velvet, show<ViewKind::blend>, 0.75f, 60, true },
-        { "blend-notes75", velvet, show<ViewKind::blend>, 0.75f, 150 },
+        { "blend-held75", velvet, show<ViewKind::blend>, 0.75f, 150 },
     };
     const test::Shot all[] {
         { "live tables",       three },
