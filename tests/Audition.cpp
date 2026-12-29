@@ -98,6 +98,7 @@ Take playPhrase (StSynthProcessor& p, const juce::String& category)
     {
         juce::MidiBuffer midi;
         auto add = [&] (double when, const juce::MidiMessage& m) { const auto s = (int64_t) std::llround (when * kFs); if (s >= at && s < at + block) midi.addEvent (m, (int) (s - at)); };
+        add (0.0, juce::MidiMessage::controllerEvent (1, 1, 0));             // a reset leaves the wheel where the last phrase put it
         for (auto& n : phrase) { add (n.at + n.length, juce::MidiMessage::noteOff (1, n.note)); add (n.at, juce::MidiMessage::noteOn (1, n.note, n.velocity)); }
         if (wheelAt >= 0.0) for (int k = 0; k <= 16; ++k) add (wheelAt + k * 0.06, juce::MidiMessage::controllerEvent (1, 1, juce::jmin (127, k * 8)));
         clock.seconds = (double) at / kFs;
