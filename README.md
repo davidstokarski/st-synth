@@ -4,9 +4,7 @@ A polyphonic synthesiser. Four sources play tables, spectra, grains or recording
 and whole chords come from one key. VST3 and AU instrument for macOS (Apple Silicon + Intel). It is part of the ST family, built on
 [st-shell](https://github.com/davidstokarski/st-shell).
 
-**Status: in development, version 0.1.0.** There is no download, no installer and no license file yet. It has been built and tested on one
-Mac with Apple Silicon. The Intel half of the plug-in is built but has not been run, and there is no Windows or Linux build. Parameter IDs
-may still change until the first release.
+**Status: version 0.1.0.** The first downloads for macOS, Windows and Linux are being prepared; until then it can be built from source, see below.
 
 ![ST Synth](docs/screenshot.png)
 
@@ -119,4 +117,15 @@ build-dev/tests/StSynthPluginTests --render /tmp/sounds --preset Basses     # pr
 build-dev/tests/StSynthPluginTests --load                                   # processor time while it plays; opens a window
 ```
 
-Built on [ST Shell](https://github.com/davidstokarski/st-shell) and [JUCE](https://juce.com).
+## License
+
+Copyright © 2026 David Stokarski. ST Synth is free software under the
+[GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Use it, change it and share it:
+whoever gets a copy from you, changed or not, gets the same license and the source code. There is no warranty.
+
+The license does not cover the names "ST Synth" and "Stokarski Studios" or the ST logo (its section 7e). Pass on unchanged
+copies under them, but give a changed version a name and a logo of its own.
+
+Built on [ST Shell](https://github.com/davidstokarski/st-shell) and [JUCE](https://juce.com) (both AGPL-3.0). All licenses of
+parts by others:
+[THIRD-PARTY-LICENSES.txt](https://github.com/davidstokarski/st-shell/blob/main/resources/licenses/THIRD-PARTY-LICENSES.txt).
