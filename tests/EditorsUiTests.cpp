@@ -74,7 +74,7 @@ struct Bench
     int numFrames() { return juce::StringArray::fromTokens (table(), ";", "").size(); }
 };
 
-juce::KeyPress cmd (juce::juce_wchar c) { return { c, juce::ModifierKeys::commandModifier, 0 }; }
+juce::KeyPress cmd (juce::juce_wchar c) { return { (int) c, juce::ModifierKeys::commandModifier, 0 }; }
 
 //==============================================================================
 // Places in the roll: 44 px of keys, 14 px of ruler, rows of 8 px, 12 px for the scroll bar; the lowest row starts as 48

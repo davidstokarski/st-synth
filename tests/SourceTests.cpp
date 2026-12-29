@@ -1116,7 +1116,7 @@ static test::Suite sourceWander ("sources: copies wander, each by itself, and on
     using namespace source;
     constexpr double fs = 96000.0;
     constexpr int kChunkNow = 64, steps = (int) (60.0 * fs) / kChunkNow, copies = 7;
-    auto walk = [&] (std::uint32_t seed, float drift, float detune, int chunk = kChunkNow)
+    auto walk = [&] (std::uint32_t seed, float drift, float detune, int chunk)
     {
         Wander w;
         w.prepare (fs);
@@ -1137,7 +1137,7 @@ static test::Suite sourceWander ("sources: copies wander, each by itself, and on
     auto rms = [] (const auto& p, size_t k) { double s = 0.0; for (auto& x : p) s += (double) x[k] * x[k]; return std::sqrt (s / (double) p.size()); };
     auto alike = [&] (const auto& p, size_t j, const auto& q, size_t k) { double s = 0.0; for (size_t i = 0; i < p.size(); ++i) s += (double) p[i][j] * q[i][k]; return s / (double) p.size() / (rms (p, j) * rms (q, k)); };
 
-    const auto a = walk (1, 0.5f, 0.35f), b = walk (2, 0.5f, 0.35f), loose = walk (1, 1.0f, 1.0f), close = walk (1, 0.5f, 0.05f);
+    const auto a = walk (1, 0.5f, 0.35f, kChunkNow), b = walk (2, 0.5f, 0.35f, kChunkNow), loose = walk (1, 1.0f, 1.0f, kChunkNow), close = walk (1, 0.5f, 0.05f, kChunkNow);
     double pitch = 0.0, level = 0.0, side = 0.0, wide = 0.0, narrow = 0.0, most = 0.0, quickest = 0.0;
     for (size_t k = 0; k < copies; ++k)
     {
@@ -1153,7 +1153,9 @@ static test::Suite sourceWander ("sources: copies wander, each by itself, and on
     test::check (most < 0.45, "no two go together: " + text (most, 2));
     test::check (quickest < 60.0, "slowly: " + text (quickest, 1) + " cents a second");
     bool still = true;
-    for (auto& path : { walk (1, 0.0f, 1.0f), walk (1, 1.0f, 0.0f) }) for (auto& p : path) for (float x : p) still = still && x == 0.0f;
+    auto atRest = [&] (const auto& path) { for (auto& p : path) for (float x : p) still = still && x == 0.0f; };
+    atRest (walk (1, 0.0f, 1.0f, kChunkNow));
+    atRest (walk (1, 1.0f, 0.0f, kChunkNow));
     test::check (still, "exactly in place without drift or without detune");
     const auto fine = walk (1, 0.5f, 0.35f, 16);
     double apart = 0.0;

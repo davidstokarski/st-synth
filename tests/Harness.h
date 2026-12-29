@@ -1,4 +1,7 @@
 #pragma once
+#if defined (_WIN32)
+ #define NOGDI              // Windows draws with a function called Chord
+#endif
 #include <PluginProcessor.h>
 #include <PluginEditor.h>
 #include <st_shell/testing/st_test_app.h>
