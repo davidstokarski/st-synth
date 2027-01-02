@@ -142,14 +142,13 @@ private:
         void mouseExit (const juce::MouseEvent&) override { repaint(); }
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
-        void mouseUp (const juce::MouseEvent&) override { endEdit(); }
+        void mouseUp (const juce::MouseEvent& e) override { endDrag (e); }
         void mouseDoubleClick (const juce::MouseEvent&) override;
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! menu) turnWheel (param, e, w); }
         std::function<void()> onTextChanged;
     private:
         juce::String caption;
         bool menu;
-        float from = 0.0f;
-        DragPath path;
         juce::String shownText() const { return textFor ? textFor (param.convertFrom0to1 (normValue)) : style::minus (param.getCurrentValueAsText()); }
         void valueChanged() override { repaint(); if (onTextChanged) onTextChanged(); }
     };

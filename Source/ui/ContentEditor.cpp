@@ -610,11 +610,14 @@ public:
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
         if (frames < 2) return;
         beginEdit();
-        offset = std::abs (e.position.x - xOf (normValue)) < 7.0f ? e.position.x - xOf (normValue) : 0.0f;
+        // beside the cap: it comes to the pointer first
+        grabbed = std::abs (e.position.x - xOf (normValue)) < 7.0f ? xOf (normValue) : e.position.x;
+        trail.begin (e);
         mouseDrag (e);
     }
-    void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, (e.position.x - offset - xOf (0.0f)) / (xOf (1.0f) - xOf (0.0f)))); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, (grabbed + trail.move (e).x - xOf (0.0f)) / (xOf (1.0f) - xOf (0.0f)))); }
     void mouseUp (const juce::MouseEvent&) override { endEdit(); }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (frames > 1) turnWheel (param, e, w); }
     void mouseDoubleClick (const juce::MouseEvent&) override { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (60, getHeight()).withX (juce::jlimit (0, getWidth() - 60, juce::roundToInt (xOf (normValue)) - 30))); }
     /** Goes to where the selected frame is read alone. */
     void listen() { if (sound.count() > 1) setNormalisedAsGesture ((float) sound.getSelected() / (float) (sound.count() - 1)); }
@@ -625,7 +628,8 @@ private:
     const juce::Colour colour;
     std::array<int, (size_t) kMaxVoices> live {};               // half pixels, -1 = silent
     int frames = 0;
-    float offset = 0.0f;
+    st::PointerTrail trail;
+    float grabbed = 0.0f;                                       // where the cap was when the drag began
     /** Under the middle of the frame that is read. */
     float xOf (float position) const { return (float) FrameRow::kTile * 0.5f + position * (float) (FrameRow::kStep * juce::jmax (0, sound.count() - 1)); }
 };
@@ -1020,24 +1024,21 @@ public:
         setOver (part);
         if (e.mods.isPopupMenu()) { showMenu (part); return; }
         downAt = e.position.x;
+        trail.begin (e);
         if (part >= 0 && (e.mods.isCommandDown() || e.mods.isAltDown())) { places.reset ((Places::Which) part); return; }
         drag = part == kRegion && state.granular ? (int) Places::start : part;
         if (drag == kRegion) places.beginLoop();
         else if (part == Places::spray) places.begin (Places::spray);
-        else if (drag >= 0) { grab = downAt - xOf (places.get ((Places::Which) drag)); places.begin ((Places::Which) drag); fineFrom = e.position.x; fineTo = e.position.x; }
+        else if (drag >= 0) { grab = downAt - xOf (places.get ((Places::Which) drag)); places.begin ((Places::Which) drag); }
         else windowFrom = window.from;
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (peaks == nullptr) return;
-        if (drag == kRegion) places.moveLoop ((float) ((e.position.x - downAt) / (float) getWidth() * window.span));
-        else if (drag == Places::spray) places.move (Places::spray, Places::sprayFor (std::abs (placeAt (e.position.x) - places.get (Places::start))));
-        else if (drag >= 0)
-        {
-            fineTo += (e.position.x - fineFrom) * (e.mods.isShiftDown() ? 0.1f : 1.0f);         // Shift: fine
-            fineFrom = e.position.x;
-            places.move ((Places::Which) drag, placeAt (fineTo - grab));
-        }
+        const float way = trail.move (e).x;
+        if (drag == kRegion) places.moveLoop ((float) (way / (float) getWidth() * window.span));
+        else if (drag == Places::spray) places.move (Places::spray, Places::sprayFor (std::abs (placeAt (downAt + way) - places.get (Places::start))));
+        else if (drag >= 0) places.move ((Places::Which) drag, placeAt (downAt + way - grab));
         else if (! window.isAll()) show (windowFrom - (e.position.x - downAt) / (float) getWidth() * window.span, window.span);
     }
     void mouseUp (const juce::MouseEvent&) override { places.finish(); drag = kNothing; }
@@ -1081,7 +1082,8 @@ private:
     State state;
     std::array<int, (size_t) kMaxVoices> reading { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };      // half pixels
     int over = kNothing, drag = kNothing;
-    float downAt = 0.0f, grab = 0.0f, fineFrom = 0.0f, fineTo = 0.0f;
+    float downAt = 0.0f, grab = 0.0f;
+    st::PointerTrail trail;
     double windowFrom = 0.0;
     st::ValueEntry entry;
 
@@ -1271,26 +1273,30 @@ public:
         }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { places.reset (which); return; }
         value = places.get (which);
-        last = e.position.y;
+        drag.begin (*this, e, value, st::feel::travel);
         dragging = true;
         places.begin (which);
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! dragging) return;
-        value = places.limited (which, value + (last - e.position.y) * (e.mods.isShiftDown() ? 0.0002f : 0.002f));
-        last = e.position.y;
-        places.move (which, value);
+        drag.move (e);
+        places.move (which, value = places.limited (which, value + drag.getLastStep()));
     }
-    void mouseUp (const juce::MouseEvent&) override { if (dragging) { dragging = false; places.finish(); repaint(); } }
+    void mouseUp (const juce::MouseEvent& e) override { if (dragging) { dragging = false; places.finish(); repaint(); } drag.end (e); }
     void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isAnyModifierKeyDown()) type(); }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { if (! dragging) turn.set (places.param (which), places.limited (which, places.get (which) + WheelTurn::amount (w) * 0.05f)); }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        const float steps = st::feel::wheelSteps (e, w);
+        if (! dragging && ! juce::exactlyEqual (steps, 0.0f)) turn.set (places.param (which), places.limited (which, st::feel::wheelTarget (places.param (which), places.get (which), steps)));
+    }
 private:
     Places& places;
     const Places::Which which;
     juce::String caption;
     WheelTurn turn;
-    float shown = -1.0f, value = 0.0f, last = 0.0f;
+    st::ValueDrag drag;
+    float shown = -1.0f, value = 0.0f;
     double seconds = 0.0;
     bool active = true, dragging = false;
     st::ValueEntry entry;

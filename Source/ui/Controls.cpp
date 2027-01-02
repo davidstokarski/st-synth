@@ -77,15 +77,10 @@ bool arePicturesKept() { return kept; }
 void setPicturesKept (bool b) { kept = b; }
 
 //==============================================================================
-namespace
-{
-/** A knob whose wheel was turned a moment ago would go on with its undo step, whatever has been done since. */
-struct ShellTurn : st::ParameterControl { static void end() { wheelTurn = nullptr; } };
-}
 UndoStep::UndoStep (StSynthProcessor& p, const juce::String& name) : proc (p)
 {
     st::ValueEntry::closeAny();
-    ShellTurn::end();
+    st::WheelTurn::endAny();
     proc.patch.beginStep (name);
 }
 UndoStep::~UndoStep() { st::StateUndoManager::takeValuesOf (&proc.undoManager); }
@@ -104,60 +99,27 @@ void setAsStep (StSynthProcessor& proc, const juce::String& id, float plain)
 }
 
 //==============================================================================
-float WheelTurn::amount (const juce::MouseWheelDetails& w) { return (std::abs (w.deltaY) > std::abs (w.deltaX) ? w.deltaY : -w.deltaX) * (w.isReversed ? -1.0f : 1.0f); }
-int WheelTurn::steps (const juce::MouseWheelDetails& w)
+void WheelTurn::begin (const void* what)
 {
-    const float by = amount (w);
-    if (juce::approximatelyEqual (by, 0.0f) || w.isInertial) return 0;          // what is counted does not run on after the hand
-    bool parts = w.isSmooth;
-   #if JUCE_WINDOWS
-    parts = parts || std::abs (by) < 0.23f;                                     // a touchpad sends parts of a notch (0.234) and does not say so
-   #endif
-    if (! parts) return by > 0.0f ? 1 : -1;
-    const float each = w.isSmooth ? 0.04f : 0.234f;
-    const double now = juce::Time::getMillisecondCounterHiRes();
-    if (now - std::exchange (lastStep, now) > 600.0 || by * rest < 0.0f) rest = 0.0f;
-    const int whole = (int) ((rest += by) / each);
-    rest -= each * (float) whole;
-    return whole;
-}
-void WheelTurn::begin()
-{
-    const double now = juce::Time::getMillisecondCounterHiRes();
-    if (std::exchange (current, this) == this && now - std::exchange (last, now) < 600.0 && undo.getCurrentTransactionName() == step) return;
-    last = now;
     st::ValueEntry::closeAny();
-    ShellTurn::end();
+    if (! begins (what)) return;
     st::StateUndoManager::takeValuesOf (&undo);
     undo.beginNewTransaction();
-    step = undo.getCurrentTransactionName();
-    moved = nullptr;
 }
-void WheelTurn::name (const juce::String& n)
+void WheelTurn::name (const juce::String& step)
 {
     st::StateUndoManager::takeValuesOf (&undo);
-    if (undo.getNumActionsInCurrentTransaction() > 0) undo.setCurrentTransactionName (n);
-    step = undo.getCurrentTransactionName();
+    if (undo.getNumActionsInCurrentTransaction() > 0) undo.setCurrentTransactionName (step);
 }
 void WheelTurn::set (juce::RangedAudioParameter& p, float n)
 {
-    begin();
+    begin (&p);
     n = p.convertTo0to1 (p.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, n)));
     if (juce::approximatelyEqual (p.getValue(), n)) return;
     p.beginChangeGesture();
     p.setValueNotifyingHost (n);
     p.endChangeGesture();
     st::gesture::nameStep (p, &undo);
-    step = undo.getCurrentTransactionName();
-}
-void WheelTurn::move (juce::RangedAudioParameter& p, float by)
-{
-    begin();
-    if (moved != &p || ! juce::exactlyEqual (written, p.getValue())) place = p.getValue();
-    moved = &p;
-    place = juce::jlimit (0.0f, 1.0f, place + by);
-    set (p, place);
-    written = p.getValue();
 }
 
 //==============================================================================
@@ -192,7 +154,7 @@ std::unique_ptr<juce::AccessibilityHandler> accessibleValue (juce::Component& c,
 
 //==============================================================================
 Dial::Dial (Services& s, const juce::String& id, const juce::String& c, juce::Colour col)
-    : Knob (find (s, id), &undoOf (s), c), services (s), caption (c), colour (col), captionColour (ink()), modTarget (target::indexOf (id)), turn (undoOf (s))
+    : Knob (find (s, id), &undoOf (s), c), services (s), caption (c), colour (col), captionColour (ink()), modTarget (target::indexOf (id))
 {
     setTitle (param.getName (64));
     setSize (Size::mini);               // no caption of the shell's
@@ -226,13 +188,6 @@ bool Dial::hitTest (int x, int y) { return y >= 2 && Knob::hitTest (x, y); }    
 void Dial::mouseMove (const juce::MouseEvent& e) { onArc = isOnArc (e.position); Knob::mouseMove (e); }
 void Dial::mouseDown (const juce::MouseEvent& e) { onArc = dragsArc = isOnArc (e.position); Knob::mouseDown (e); }
 void Dial::mouseUp (const juce::MouseEvent& e) { dragsArc = false; onArc = isOnArc (e.position); Knob::mouseUp (e); }
-void Dial::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
-{
-    if (gestureActive) return;
-    const auto& range = param.getNormalisableRange();
-    if (range.interval <= 0.0f || range.end - range.start > 40.0f * range.interval) { Knob::mouseWheelMove (e, w); return; }
-    if (const int n = turn.steps (w); n != 0) turn.set (param, param.convertTo0to1 (juce::jlimit (range.start, range.end, param.convertFrom0to1 (normValue) + range.interval * (float) n)));
-}
 void Dial::itemDragEnter (const SourceDetails& d) { takes = true; Knob::itemDragEnter (d); }
 void Dial::itemDragExit (const SourceDetails& d) { takes = false; Knob::itemDragExit (d); }
 void Dial::itemDropped (const SourceDetails& d) { takes = false; Knob::itemDropped (d); }
@@ -342,10 +297,7 @@ void Drop::mouseDown (const juce::MouseEvent& e)
     else for (int i = 0; i < names.size(); ++i) add (menu, i);
     st::showMenu (menu, this);
 }
-void Drop::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
-{
-    if (const int n = turn.steps (w); n != 0) turn.set (param, param.convertTo0to1 ((float) juce::jlimit (0, param.getAllValueStrings().size() - 1, getIndex() - n)));       // up the list
-}
+void Drop::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { wheelTurn.turnBy (param, undo, -st::feel::wheelSteps (e, w)); }     // up the list
 
 //==============================================================================
 NumberSlot::NumberSlot (Services& s, const juce::String& id, const juce::String& c) : Control (find (s, id), undoOf (s)), caption (c)
@@ -384,32 +336,15 @@ void NumberSlot::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu()) { showContextMenu ({}); return; }
     if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
     if (look == Look::stepper && e.position.x > (float) getWidth() - 17.0f) { setNormalisedAsGesture (stepped (e.position.y < (float) getHeight() * 0.5f ? 1 : -1)); return; }
-    dragFrom = normValue;
-    dragged = 0.0f;
-    beginEdit();
+    beginDrag (e);
 }
-void NumberSlot::mouseDrag (const juce::MouseEvent& e)
-{
-    if (! gestureActive) return;
-    const auto& range = param.getNormalisableRange();
-    const float steps = range.interval > 0.0f ? (range.end - range.start) / range.interval : 200.0f;
-    const float perPixel = juce::jmax (0.005f, 1.0f / (steps * 7.0f)) * (e.mods.isShiftDown() ? 0.2f : 1.0f);
-    const float now = (float) -e.getDistanceFromDragStartY();
-    dragFrom += (now - dragged) * perPixel;
-    dragged = now;
-    setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, dragFrom));
-}
-void NumberSlot::mouseUp (const juce::MouseEvent&) { endEdit(); }
+void NumberSlot::mouseDrag (const juce::MouseEvent& e) { moveDrag (e); }
+void NumberSlot::mouseUp (const juce::MouseEvent& e) { endDrag (e); }
 void NumberSlot::mouseDoubleClick (const juce::MouseEvent& e)
 {
     if (look == Look::stepper && e.position.x > (float) getWidth() - 17.0f) return;
     endEdit();
     openValueEntry (getLocalBounds());
-}
-void NumberSlot::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
-{
-    if (gestureActive) return;
-    if (const int n = turn.steps (w); n != 0) turn.set (param, stepped (n));
 }
 
 //==============================================================================

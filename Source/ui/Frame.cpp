@@ -453,11 +453,9 @@ void Footer::Field::mouseDown (const juce::MouseEvent& e)
         return;
     }
     if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
-    from = normValue;
-    path.start (e);
-    beginEdit();
+    beginDrag (e);
 }
-void Footer::Field::mouseDrag (const juce::MouseEvent& e) { if (gestureActive) setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, from - 0.005f * path.to (e, 0.16f).y)); }
+void Footer::Field::mouseDrag (const juce::MouseEvent& e) { moveDrag (e); }
 void Footer::Field::mouseDoubleClick (const juce::MouseEvent&) { if (! menu) { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (juce::jmax (70, getWidth()), 22)); } }
 
 Footer::Footer (Services& s) : services (s), out (s, ids::outGain, "Out", false)

@@ -431,11 +431,18 @@ public:
         st::StateUndoManager::takeValuesOf (&undo);
         if (step.isNotEmpty() && undo.getNumActionsInCurrentTransaction() > 0) undo.setCurrentTransactionName (step);
     }
+    /** Moves one of them by notches of the wheel, as a part of the drag that holds them or of a wheel(). */
+    void nudge (size_t i, float steps)
+    {
+        auto& p = *list[i];
+        const float n = st::feel::wheelTarget (p, p.getValue(), steps);
+        if (! juce::approximatelyEqual (n, p.getValue())) p.setValueNotifyingHost (n);
+    }
     /** An event of a wheel: `change` sets what it moves, `step` names the turn. While a drag holds the parameters it is not heard. */
     template <typename Change, typename Name> void wheel (Change&& change, Name&& step)
     {
         if (active) return;
-        turn.begin();
+        turn.begin (this);
         take();
         change();
         release();
@@ -640,30 +647,28 @@ public:
             else resetToDefault();
             return;
         }
-        from = strength != nullptr ? strength->get() : normValue;
-        last = e.position.x;
         if (strength != nullptr) strength->begin(); else beginEdit();
+        drag.begin (*this, e, strength != nullptr ? strength->get() : normValue, strength != nullptr ? st::feel::travel : st::feel::pixelsFor (param), st::ValueDrag::Axis::either);
         holding = true;
         touched();
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! holding) return;
-        from = juce::jlimit (0.0f, 1.0f, from + (e.position.x - last) / (e.mods.isShiftDown() ? 540.0f : 54.0f));
-        last = e.position.x;
-        if (strength != nullptr) strength->set (from); else setNormalisedDuringEdit (from);
+        const float to = drag.move (e);
+        if (strength != nullptr) strength->set (to); else setNormalisedDuringEdit (to);
     }
-    void mouseUp (const juce::MouseEvent&) override { if (std::exchange (flat, false) && onOpen) onOpen(); release(); }
+    void mouseUp (const juce::MouseEvent& e) override { if (std::exchange (flat, false) && onOpen) onOpen(); release(); drag.end (e); }
     void mouseDoubleClick (const juce::MouseEvent&) override
     {
         release();
         if (onType && ! (strength != nullptr && strength->isFlat())) onType();
     }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        if (holding || (strength != nullptr && strength->isFlat())) return;
-        const float by = WheelTurn::amount (w) * 0.15f;
-        if (strength != nullptr) strength->wheel (by); else turn.move (param, by);
+        if (strength == nullptr) { turnWheel (param, e, w); return; }
+        const float steps = st::feel::wheelSteps (e, w);
+        if (! holding && ! strength->isFlat() && ! juce::exactlyEqual (steps, 0.0f)) strength->wheel (steps * st::feel::wheelStep);
     }
     std::function<void()> onType;               // a double click: the tile has the room for a text field
     std::function<void()> onMenu, onOpen;       // EQ: the menu of the tile; its settings, while there is no gain to scale
@@ -689,7 +694,6 @@ private:
     const Fx fx;
     std::unique_ptr<EqStrength> strength;
     State state;
-    float from = 0.0f, last = 0.0f;
     bool holding = false, flat = false;
     void touched() { repaint(); if (onActivity) onActivity(); }
     void release()
@@ -1188,7 +1192,7 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (held < 0) return;
-        const float fine = e.mods.isShiftDown() ? 0.15f : 1.0f;
+        const float fine = e.mods.isShiftDown() ? st::feel::fine : 1.0f;
         at.x += fine * (e.position.x - last.x) / (float) getWidth() * octaves;
         at.y = juce::jlimit (-18.0f, 18.0f, at.y - fine * (e.position.y - last.y) / perDb());
         last = e.position;
@@ -1208,10 +1212,10 @@ public:
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         const int b = held >= 0 ? held : bandAt (e.position);
-        if (b < 0) return;
+        const float steps = st::feel::wheelSteps (e, w);
+        if (b < 0 || juce::exactlyEqual (steps, 0.0f)) return;
         auto& band = *bands[(size_t) b];
-        const float by = WheelTurn::amount (w);
-        auto turn = [&] { if (b == 1) band.set (2, band.get (2) * std::exp2 (by * 2.0f)); else band.set (0, band.get (0) + by * 6.0f); };
+        auto turn = [&] { band.nudge (b == 1 ? 2 : 0, steps); };
         if (held < 0) band.wheel (turn, [&] { return step (b); });
         else { turn(); at.y = band.get (0); }                           // a part of the drag
     }

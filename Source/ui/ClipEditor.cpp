@@ -486,7 +486,7 @@ private:
     double fullFor = 0.0;
     Drag drag = Drag::none;
     bool moved = false, added = false;
-    DragPath path;                                              // of the velocities
+    st::PointerTrail path;                                              // of the velocities
     juce::Point<float> down, last;
     std::vector<Note> origin;                           // the notes when the gesture began
     int grabbed = -1, hoverNote = -1, hoverRow = -1, pressed = -1, scrollFrom = 0;
@@ -706,12 +706,12 @@ private:
             return;
         }
         origin = clip.notes;
-        path.start (e);
+        path.begin (e);
         drag = Drag::velocity;
     }
     void dragVelocity (const juce::MouseEvent& e)
     {
-        const float by = -path.to (e).y / ((float) kLane - 10.0f);
+        const float by = -path.move (e).y / ((float) kLane - 10.0f);
         for (size_t i = 0; i < clip.notes.size(); ++i) if (clip.notes[i].selected) clip.notes[i].velocity = juce::jlimit (1.0f / 127.0f, 1.0f, origin[i].velocity + by);
         clip.changed();
     }

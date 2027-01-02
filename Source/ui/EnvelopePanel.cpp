@@ -133,7 +133,7 @@ public:
             return;
         }
         from = look;
-        path.start (e);
+        path.begin (e);
         grabSpan = look.span;
         grabAt = hit.corner >= 0 ? corner (hit.corner) : e.position;
         const auto parts = partsOf (hit);
@@ -147,7 +147,7 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! isGrabbed()) return;
-        const auto moved = path.to (e);
+        const auto moved = path.move (e);
         for (int p : grabbed)
         {
             if (p >= attackBend) bend (p, moved.y);
@@ -192,7 +192,7 @@ private:
     Hit hover;
     std::vector<int> grabbed;                                       // parts being dragged
     float grabSpan = 1.0f;
-    DragPath path;
+    st::PointerTrail path;
     juce::Point<float> grabAt;
     std::array<juce::Point<float>, kMaxVoices> dots;                // x < 0: none
     std::array<double, kMaxVoices> sustained {};                    // seconds

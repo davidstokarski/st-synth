@@ -99,22 +99,18 @@ class CoarseSlot : public PitchSlot
 {
 public:
     CoarseSlot (Services& s, int source) : PitchSlot (s, source, target::coarse, "Coarse") {}
-    void mouseDown (const juce::MouseEvent& e) override { NumberSlot::mouseDown (e); at = param.convertFrom0to1 (normValue); lastY = e.position.y; }
-    void mouseDrag (const juce::MouseEvent& e) override
-    {
-        if (! gestureActive) return;
-        const bool fine = e.mods.isShiftDown();
-        at = juce::jlimit (-48.0f, 48.0f, at + (lastY - e.position.y) * (fine ? 0.01f : 0.2f));
-        lastY = e.position.y;
-        setNormalisedDuringEdit (param.convertTo0to1 (fine ? std::round (at * 100.0f) * 0.01f : std::round (at)));
-    }
+    void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (near (param.convertFrom0to1 (drag.move (e)), e)); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        if (gestureActive) return;
-        if (const int n = turn.steps (w); n != 0) turn.set (param, param.convertTo0to1 (juce::jlimit (-48.0f, 48.0f, param.convertFrom0to1 (normValue) + (float) n * (e.mods.isShiftDown() ? 0.01f : 1.0f))));
+        const float steps = st::feel::wheelSteps (e, w);
+        if (gestureActive || juce::exactlyEqual (steps, 0.0f)) return;
+        turn.begin (&param);
+        const float by = e.mods.isShiftDown() ? steps : (float) turn.entries (&param, steps);
+        if (! juce::exactlyEqual (by, 0.0f)) turn.set (param, near (param.convertFrom0to1 (normValue) + by, e));
     }
 private:
-    float at = 0.0f, lastY = 0.0f;
+    WheelTurn turn { *undo };
+    float near (float semitones, const juce::MouseEvent& e) const { return param.convertTo0to1 (juce::jlimit (-48.0f, 48.0f, e.mods.isShiftDown() ? std::round (semitones * 100.0f) * 0.01f : std::round (semitones))); }
 };
 
 /** A small number with arrows (unison, grains). */
@@ -195,32 +191,23 @@ public:
         }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
         pressed = true;
-        at = normValue;
-        lastY = e.position.y;
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! pressed || (! gestureActive && e.getDistanceFromDragStart() < 3)) return;
-        beginEdit();
-        at = juce::jlimit (0.0f, 1.0f, at + (lastY - e.position.y) * (e.mods.isShiftDown() ? 0.001f : 0.01f));
-        lastY = e.position.y;
-        setNormalisedDuringEdit (at);
+        if (! gestureActive) beginDrag (e.withNewPosition (e.mouseDownPosition));       // a press is no drag: the pointer stays
+        moveDrag (e);
     }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (gestureActive) { endEdit(); repaint(); }
+        if (gestureActive) { repaint(); endDrag (e); }
         else if (pressed && getLocalBounds().contains (e.getPosition())) setNormalisedAsGesture (normValue > 0.0f ? 0.0f : 1.0f);
         pressed = false;
     }
-    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
-    {
-        if (gestureActive) return;
-        if (const int n = turn.steps (w); n != 0) turn.set (param, normValue + (float) n * (e.mods.isShiftDown() ? 0.01f : 0.05f));
-    }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 private:
     const juce::Colour colour;
     bool pressed = false;
-    float at = 0.0f, lastY = 0.0f;
 };
 
 class WarpDrop : public Drop
@@ -242,9 +229,12 @@ public:
     }
     /** One that does nothing to this type of source is written faintly. */
     void refresh() { if (const bool now = warpSuits ((Warp) getIndex(), type()); now != suits) { suits = now; setColour (now ? ink() : dim().withAlpha (0.6f)); } }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        int left = turn.steps (w), to = getIndex();
+        const float steps = st::feel::wheelSteps (e, w);
+        if (juce::exactlyEqual (steps, 0.0f)) return;
+        turn.begin (&param);
+        int left = turn.entries (&param, steps), to = getIndex();
         const int by = left > 0 ? -1 : 1;
         for (int i = to + by; left != 0 && i >= 0 && i < (int) Warp::count; i += by) if (isOffered (i)) { to = i; left += by; }
         if (to != getIndex()) turn.set (param, param.convertTo0to1 ((float) to));
@@ -252,6 +242,7 @@ public:
 private:
     StSynthProcessor& proc;
     const int source;
+    WheelTurn turn { *undo };
     bool suits = true;
     SourceType type() const { return (SourceType) proc.getChoice (ids::source (source, "type")); }
 };

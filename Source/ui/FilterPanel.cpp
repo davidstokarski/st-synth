@@ -15,7 +15,7 @@ class FilterCurve : public juce::Component, public juce::SettableTooltipClient
 public:
     FilterCurve (Services& s, int f)
         : services (s), proc (s.getProcessor()), filter (f), cutoff (proc.param (ids::filter (f, "cutoff"))), reso (proc.param (ids::filter (f, "reso"))),
-          cutoffLink (cutoff, [] (float) {}, &proc.undoManager), resoLink (reso, [] (float) {}, &proc.undoManager), turn (proc.undoManager)
+          cutoffLink (cutoff, [] (float) {}, &proc.undoManager), resoLink (reso, [] (float) {}, &proc.undoManager)
     {
         setTitle ("Filter " + juce::String (f + 1) + " curve");
         setMouseCursor (juce::MouseCursor::DraggingHandCursor);
@@ -90,7 +90,7 @@ public:
             return;
         }
         from = { cutoff.getValue(), reso.getValue() };
-        path.start (e);
+        path.begin (e);
         st::gesture::begin (cutoffLink, &proc.undoManager);
         resoLink.beginGesture();
         dragging = true;
@@ -98,15 +98,12 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (! dragging) return;
-        const auto by = path.to (e);
+        const auto by = path.move (e);
         cutoffLink.setValueAsPartOfGesture (cutoff.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, from.x + by.x / (float) getWidth())));
         resoLink.setValueAsPartOfGesture (reso.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, from.y - by.y / (1.6f * (float) getHeight()))));
     }
     void mouseUp (const juce::MouseEvent&) override { finish(); }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override
-    {
-        if (! dragging) turn.move (reso, WheelTurn::amount (w) * 0.15f);
-    }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! dragging) turn.turn (reso, &proc.undoManager, e, w); }
 private:
     struct State
     {
@@ -127,8 +124,8 @@ private:
     State state;
     std::vector<juce::Point<float>> points;
     juce::Point<float> from;                // cutoff and resonance when the drag began, 0..1
-    DragPath path;
-    WheelTurn turn;
+    st::PointerTrail path;
+    st::WheelTurn turn;
     bool dragging = false;
 
     void finish()

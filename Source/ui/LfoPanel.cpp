@@ -157,7 +157,7 @@ public:
         if (e.getNumberOfClicks() < 2) justAdded = false;
         reload();                                                   // what changed since the last frame counts
         if (e.mods.isPopupMenu()) { showMenu (e.position); return; }
-        path.start (e);
+        path.begin (e);
         const bool bendOnly = e.mods.isAltDown();
         held = bendOnly ? -1 : pointAt (e.position);
         const int segment = held < 0 ? segmentAt (e.position, bendOnly) : -1;
@@ -184,7 +184,7 @@ public:
     {
         if (grab == Grab::none || (! moved && e.getDistanceFromDragStart() < 3)) return;
         moved = true;
-        const auto by = path.to (e);
+        const auto by = path.move (e);
         const bool sticks = gridSteps > 0 && ! e.mods.isCommandDown();
         auto s = before;
         auto& p = s.points[(size_t) held];
@@ -262,7 +262,7 @@ private:
     Grab grab = Grab::none;
     int held = -1, menuPoint = -1, menuSegment = -1;                // held: the point, or the point a line begins at
     juce::Point<float> menuAt;
-    DragPath path;
+    st::PointerTrail path;
     bool moved = false, justAdded = false, isInside = false;
     st::ValueEntry entry;
 

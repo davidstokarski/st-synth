@@ -1191,7 +1191,7 @@ public:
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
         grabbed = normValue;
         moved = false;
-        path.start (e);
+        path.begin (e);
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
@@ -1202,7 +1202,7 @@ public:
             beginEdit();
             if (const float at = e.mouseDownPosition.x - kSide; std::abs (at - grabbed * kTravel) > 8.0f) grabbed = juce::jlimit (0.0f, 1.0f, at / kTravel);
         }
-        setNormalisedDuringEdit (grabbed + path.to (e).x / kTravel);
+        setNormalisedDuringEdit (grabbed + path.move (e).x / kTravel);
     }
     void mouseUp (const juce::MouseEvent&) override
     {
@@ -1211,17 +1211,14 @@ public:
         repaint();
     }
     void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isAnyModifierKeyDown()) type(); }
-    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
-    {
-        if (! gestureActive) turn.move (param, juce::jlimit (-0.08f, 0.08f, WheelTurn::amount (w) * 0.2f) * (e.mods.isShiftDown() ? 0.1f : 1.0f));
-    }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 private:
     static constexpr float kSide = 12.0f, kTravel = 122.0f;
     Services& services;
     const int index, modTarget;
     bool on = false, moved = false;
     float live = -1.0f, grabbed = -1.0f;
-    DragPath path;
+    st::PointerTrail path;
     juce::Colour liveColour;
     void type() { openValueEntry ({ getWidth() / 2 - 34, 0, 68, 18 }); }
 };

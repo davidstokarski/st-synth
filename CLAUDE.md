@@ -26,6 +26,9 @@ its lines in `connected.mjs`, the veils in `silk.js`. (`docs/design/*.png` are t
 - Values are read once per chunk (`kChunk` = 32 samples); whatever is heard glides inside the chunk.
 - Modulation targets are the continuous parameters in `namespace target`; everything else is fixed for a block.
 - Colours come from `st::Theme` and `ui/Style.h`, text from `st::fonts`, menus only through `st::showMenu`.
+- How far and how fast a drag or the wheel goes is the shell's (`st::feel`, DESIGN.md §7): a `Control` uses `beginDrag` / `moveDrag` / `endDrag` and
+  `turnWheel`. Handles in a display lie under the pointer and stay 1:1 (`st::PointerTrail`). `WheelTurn` (`ui/Controls.h`) is for turns that set
+  more than one value, or one that others limit.
 - Names (sounds, presets, comments) are our own. Never another company's product, preset or artwork.
 - Comments say what the code cannot: why, units, threads. No history, no decoration.
 - UI work is done when its snapshot has been looked at next to the design, at 100 % and 75 %.

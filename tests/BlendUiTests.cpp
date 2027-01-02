@@ -325,8 +325,8 @@ static test::Suite cards ("Blend: cards and dials", []
         w.once ("slow drag of " + juce::String (id), [&]
         {
             d.mouseDown (event (d, from, from, 0, false));
-            for (int i = 1; i <= 120; ++i) d.mouseDrag (event (d, from - juce::Point<float> (0.0f, (float) i), from, 0, true));
-            d.mouseUp (event (d, from - juce::Point<float> (0.0f, 120.0f), from, 0, true));
+            for (int i = 1; i <= 240; ++i) d.mouseDrag (event (d, from - juce::Point<float> (0.0f, (float) i), from, 0, true));
+            d.mouseUp (event (d, from - juce::Point<float> (0.0f, 240.0f), from, 0, true));
         }, [&] { test::check (w.get (ids::blend (id)) >= was + 2.0f, juce::String (id) + " went on by some entries"); });
     }
     // the dials follow the type of the source

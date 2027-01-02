@@ -29,44 +29,19 @@ private:
 /** The press of a button: a parameter to a plain value, as an undo step named after both. */
 void setAsStep (StSynthProcessor&, const juce::String& id, float plain);
 
-/** One turn of a mouse wheel or one stroke on a trackpad. It arrives as many events, which together are one undo step; the turn is
-    over when they pause for a moment or something else has been done. */
-class WheelTurn
+/** A turn of the wheel that sets more, or otherwise, than st::WheelTurn::turn() does; that too is one undo step, until it pauses or
+    something else is done. */
+class WheelTurn : public st::WheelTurn
 {
 public:
     explicit WheelTurn (juce::UndoManager& u) : undo (u) {}
-    /** What the event moves by, up being positive. The system's scroll direction is taken out, as in the shell's knobs. */
-    static float amount (const juce::MouseWheelDetails&);
-    /** Whole steps for things that are counted: one for each notch of a wheel, one for some twenty points of a trackpad. */
-    int steps (const juce::MouseWheelDetails&);
-    /** Moves a parameter by this much of its range (0..1). What is too small for one of its steps adds up. */
-    void move (juce::RangedAudioParameter&, float by);
-    void set (juce::RangedAudioParameter&, float normalised);
-    /** For what is not a single parameter: begin() before an event's change, name() after it. */
-    void begin();
+    /** Before the change of an event (and before entries()), and after it. `what` is the thing being turned. */
+    void begin (const void* what);
     void name (const juce::String& step);
+    /** One parameter, as a gesture of its own. */
+    void set (juce::RangedAudioParameter&, float normalised);
 private:
     juce::UndoManager& undo;
-    juce::RangedAudioParameter* moved = nullptr;
-    float place = 0.0f, written = 0.0f, rest = 0.0f;        // of `moved`, 0..1; of steps()
-    double last = 0.0, lastStep = 0.0;                      // ms
-    juce::String step;                                      // the name of the transaction this turn has made
-    static inline const WheelTurn* current = nullptr;       // message thread
-};
-
-/** How far a drag has gone, in pixels. With Shift it goes on slowly from where it is, instead of jumping to where it would be. */
-class DragPath
-{
-public:
-    void start (const juce::MouseEvent& e) { last = e.position; sum = {}; }
-    juce::Point<float> to (const juce::MouseEvent& e, float fine = 0.2f)
-    {
-        sum += (e.position - last) * (e.mods.isShiftDown() ? fine : 1.0f);
-        last = e.position;
-        return sum;
-    }
-private:
-    juce::Point<float> last, sum;
 };
 
 /** A parameter for screen readers: its value as text and as a number that can be set. */
@@ -99,8 +74,6 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    /** A parameter with few entries takes one for each notch. */
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void itemDragEnter (const SourceDetails&) override;
     void itemDragExit (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override;
@@ -116,7 +89,6 @@ private:
     bool showsValue = false, centreValue = false, bipolar = false;
     bool onArc = false, dragsArc = false, takes = false;        // the pointer is on the modulation arc, moves it, brings a source
     int modTarget;
-    WheelTurn turn;
     std::function<st::ModulationDisplay()> modulation;
     /** All that shows but the modulation's arc, which may move in every frame. */
     struct Look
@@ -139,11 +111,19 @@ private:
 class Control : public st::ParameterControl
 {
 public:
-    Control (juce::RangedAudioParameter& p, juce::UndoManager& u) : ParameterControl (p, &u), turn (u) { keepPicture (*this); setTitle (p.getName (64)); }
+    Control (juce::RangedAudioParameter& p, juce::UndoManager& u) : ParameterControl (p, &u) { keepPicture (*this); setTitle (p.getName (64)); }
     ~Control() override { endEdit(); }
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override { return accessibleValue (*this, param, undo); }
 protected:
-    WheelTurn turn;
+    /** A drag that turns the value slowly; the pointer is hidden and comes back. */
+    void beginDrag (const juce::MouseEvent& e, st::ValueDrag::Axis axis = st::ValueDrag::Axis::vertical)
+    {
+        beginEdit();
+        drag.begin (*this, e, normValue, st::feel::pixelsFor (param), axis);
+    }
+    void moveDrag (const juce::MouseEvent& e) { if (gestureActive) setNormalisedDuringEdit (drag.move (e)); }
+    void endDrag (const juce::MouseEvent& e) { endEdit(); drag.end (e); }
+    st::ValueDrag drag;
 };
 
 /** Choice from a menu in a dark slot, with an optional glyph. */
@@ -187,11 +167,10 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void mouseDoubleClick (const juce::MouseEvent&) override;
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 private:
     juce::String caption;
     Look look = Look::slot;
-    float dragFrom = 0.0f, dragged = 0.0f;
     float stepped (int steps) const;            // 0..1
 };
 

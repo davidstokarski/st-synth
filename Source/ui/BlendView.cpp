@@ -483,7 +483,7 @@ public:
             if (step == nullptr) step = std::make_unique<UndoStep> (proc, held.what == What::hill ? "Blend " + letter (held.index) + " place" : juce::String ("Blend path"));
             if (held.what == What::hill) for (int k = 0; k < 2; ++k) model.place[(size_t) (2 * held.index + k)].param->beginChangeGesture();
         }
-        heldAt += (e.position - pointer) * (e.mods.isShiftDown() ? 0.2f : 1.0f);
+        heldAt += (e.position - pointer) * (e.mods.isShiftDown() ? st::feel::fine : 1.0f);
         pointer = e.position;
         const Point to { juce::jlimit (0.0f, kMapW, heldAt.x), juce::jlimit (0.0f, kMapH, heldAt.y) };
         if (held.what == What::hill) model.setPeak (held.index, fromMap (to));
@@ -1167,26 +1167,6 @@ private:
     bool wasOn = true;
 };
 
-/** A dial on a choice: a slow drag gets to the next entry, too. */
-class ChoiceDial : public Dial
-{
-public:
-    ChoiceDial (Services& s, const juce::String& id, const juce::String& caption, juce::Colour c, float pixels) : Dial (s, id, caption, c), travel (pixels) {}
-    void mouseDown (const juce::MouseEvent& e) override { Dial::mouseDown (e); at = normValue; last = e.position; }
-    void mouseDrag (const juce::MouseEvent& e) override
-    {
-        if (! gestureActive) return;
-        const auto d = e.position - last;
-        last = e.position;
-        at = juce::jlimit (0.0f, 1.0f, at + (0.35f * d.x - d.y) / travel);
-        setNormalisedDuringEdit (at);
-    }
-private:
-    const float travel;                         // pixels from the first to the last entry
-    float at = 0.0f;
-    Point last;
-};
-
 /** A dial of a card. Some mean nothing until something else is chosen (a warp, a loop): such a one is dim, and a press opens that menu. */
 class CardDial : public Dial
 {
@@ -1413,12 +1393,12 @@ public:
         clear.setTooltip ("Back to the first loop");
         hint.setBounds (300, 5, 388, 20);
 
-        dial<ChoiceDial> (rate, m.services, "div", "Rate", 260.0f);
+        dial<Dial> (rate, m.services, "div", "Rate");
         dial<Dial> (offset, m.services, "offset", "Offset");
         dial<Dial> (smooth, m.services, "smooth", "Smooth");
         dial<Dial> (focus, m.services, "focus", "Focus");
         dial<Dial> (wander, m.services, "wander", "Wander");
-        dial<ChoiceDial> (follow, m.services, "follow", "Follow", 110.0f);
+        dial<Dial> (follow, m.services, "follow", "Follow");
         rate->setTooltip ("How long one round takes");
         offset->setTooltip ("How far behind each other the notes run along the path");
         smooth->setTooltip ("Rounds the corners of the drawn path");

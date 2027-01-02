@@ -244,27 +244,18 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
         }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
         // beside the pointer the cap of the slider keeps pace with it; in the picture the way is longer
-        travel = onSlider (e.position) ? (float) getHeight() - 28.0f : 180.0f;
-        dragged = normValue;
-        lastY = e.position.y;
+        const bool slider = onSlider (e.position);
         beginEdit();
+        drag.begin (*this, e, normValue, slider ? (float) getHeight() - 28.0f : st::feel::pixelsFor (param), st::ValueDrag::Axis::vertical, ! slider);
         repaint();
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (! gestureActive) return;
-        dragged = juce::jlimit (0.0f, 1.0f, dragged + (lastY - e.position.y) / travel * (e.mods.isShiftDown() ? 0.2f : 1.0f));
-        lastY = e.position.y;
-        setNormalisedDuringEdit (dragged);
+        if (gestureActive) setNormalisedDuringEdit (drag.move (e));
     }
-    void mouseUp (const juce::MouseEvent&) override { endEdit(); repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override { endEdit(); repaint(); drag.end (e); }
     void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) { endEdit(); type(); } }
-    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override
-    {
-        const float dy = WheelTurn::amount (wheel);
-        if (gestureActive || juce::exactlyEqual (dy, 0.0f)) return;
-        turn.move (param, (e.mods.isShiftDown() ? 0.002f : 0.02f) * (dy > 0.0f ? 1.0f : -1.0f) * juce::jmin (4.0f, 1.0f + std::abs (dy) * 4.0f));       // like a knob
-    }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 
     // ---- files
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() > 0 && Library::isAudioFile (juce::File (f[0])); }
@@ -323,7 +314,6 @@ private:
     juce::Image kept;
     float keptScale = 0.0f;
     bool dirty = true, fileOver = false;
-    float travel = 180.0f, dragged = 0.0f, lastY = 0.0f;
     float lastPosition = 0.0f, lastSpray = 0.0f;            // where the last note has read, with modulation
     float behind = 0.0f, behindSpray = 0.0f;                // on the way from one voice to another: how far from where it reads
     std::uint32_t followed = 0;                             // LiveSound::getNote() of the voice that leads

@@ -108,6 +108,7 @@ public:
     /** `from` became `to`: the table changes the patch and stays in the same place. */
     std::function<void (const ModRoute& from, const ModRoute& to, const juce::String& step)> onChange;
     std::function<void (const ModRoute&)> onRemove;
+    std::function<bool()> isScrolling;                          // the list is on its way: the wheel belongs to it
 
     enum class Zone { none, on, source, live, target, depth, value, both, remove };
     static juce::Rectangle<int> areaOf (Zone z)
@@ -224,27 +225,24 @@ public:
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { edit ("Modulation depth", [] (ModRoute& r) { r.depth = usualDepth (r.target); }); return; }
         dragging = true;
         stepped = false;
-        depth = route.depth;
-        last = e.position.x;
+        drag.begin (*this, e, 0.5f + 0.5f * route.depth, st::feel::travel, st::ValueDrag::Axis::either);
     }
-    void mouseDrag (const juce::MouseEvent& e) override
+    void mouseDrag (const juce::MouseEvent& e) override { if (dragging && setDepth (2.0f * drag.move (e) - 1.0f, ! stepped)) stepped = true; }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        if (! dragging) return;
-        depth = juce::jlimit (-1.0f, 1.0f, depth + (e.position.x - last) / (halfBar * (e.mods.isShiftDown() ? 10.0f : 1.0f)));
-        last = e.position.x;
-        const float now = std::round (depth * 1000.0f) * 0.001f;
-        if (juce::exactlyEqual (now, route.depth)) return;
-        if (! stepped) proc.patch.beginStep ("Modulation depth");
-        stepped = true;
-        auto r = route;
-        r.depth = now;
-        proc.patch.setRoute (r);
-        route = r;
-        repaint();
+        if ((zone != Zone::depth && zone != Zone::value) || (isScrolling && isScrolling())) { juce::Component::mouseWheelMove (e, w); return; }
+        const float steps = st::feel::wheelSteps (e, w);
+        if (dragging || juce::exactlyEqual (steps, 0.0f)) return;
+        st::ValueEntry::closeAny();
+        const bool first = wheel.begins (this);
+        if (first) stepped = false;
+        if (first || std::abs (turned - route.depth) > 0.001f) turned = route.depth;            // (an undo moves it, too)
+        turned = juce::jlimit (-1.0f, 1.0f, turned + 2.0f * st::feel::wheelStep * steps);
+        if (setDepth (turned, ! stepped)) stepped = true;
     }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (dragging) { dragging = false; point (e.getPosition()); repaint(); return; }
+        if (dragging) { dragging = false; drag.end (e); point (e.mouseWasDraggedSinceMouseDown() ? e.getMouseDownPosition() : e.getPosition()); repaint(); return; }
         if (e.mods.isPopupMenu() || ! e.mouseWasClicked() || ! areaOf (zone).contains (e.getPosition())) return;
         switch (zone)
         {
@@ -277,7 +275,9 @@ private:
     st::Animated glow;
     Zone zone = Zone::none;
     bool hovered = false, dragging = false, stepped = false, replaced = false;
-    float depth = 0.0f, last = 0.0f;
+    st::ValueDrag drag;
+    st::WheelTurn wheel;
+    float turned = 0.0f;                                        // where the wheel has got to: small moves add up
     int live = 0;
 
     /** -1..1 (note, bend) or 0..1. Without a note: what is set by hand. */
@@ -339,8 +339,21 @@ private:
         setMouseCursor (slides ? juce::MouseCursor::LeftRightResizeCursor : still ? juce::MouseCursor::NormalCursor : juce::MouseCursor::PointingHandCursor);
         repaint();
     }
+    bool setDepth (float d, bool newStep)
+    {
+        d = std::round (d * 1000.0f) * 0.001f;
+        if (juce::exactlyEqual (d, route.depth)) return false;
+        if (newStep) proc.patch.beginStep ("Modulation depth");
+        auto r = route;
+        r.depth = d;
+        proc.patch.setRoute (r);
+        route = r;
+        repaint();
+        return true;
+    }
     template <typename Change> void edit (const juce::String& step, Change&& change)
     {
+        st::WheelTurn::endAny();
         auto r = route;
         change (r);
         if (onChange && ! same (r, route)) onChange (route, r, step);
@@ -435,7 +448,11 @@ private:
     Services& services;
     StSynthProcessor& proc;
     juce::Component list;                                               // before the viewport that shows it
-    juce::Viewport viewport;
+    struct Scroll : juce::Viewport                                      // knows when it was moved last
+    {
+        void visibleAreaChanged (const juce::Rectangle<int>&) override { movedAt = juce::Time::getMillisecondCounterHiRes(); }
+        double movedAt = 0.0;
+    } viewport;
     std::vector<std::unique_ptr<RouteRow>> rows;                        // as many as were ever needed
     std::vector<std::unique_ptr<Chip>> sorts;
     Chip addSource, addTarget;
@@ -453,6 +470,7 @@ private:
             r.setComponentID ("route" + juce::String (rows.size()));
             r.setBounds (0, (int) (rows.size() - 1) * rowHeight, rowWidth, rowHeight);
             r.onChange = [this] (auto& from, auto& to, auto& step) { change (from, to, step); };
+            r.isScrolling = [this] { return juce::Time::getMillisecondCounterHiRes() - viewport.movedAt < 300.0; };
             r.onRemove = [this] (auto& route) { proc.patch.beginStep ("Remove modulation"); proc.patch.removeRoute (route.source, route.target); rebuild(); };
             list.addChildComponent (r);
         }

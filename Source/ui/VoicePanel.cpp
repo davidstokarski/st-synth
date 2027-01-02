@@ -50,20 +50,13 @@ public:
     {
         if (e.mods.isPopupMenu()) { showContextMenu ({}); return; }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
-        from = normValue;
-        last = e.position.y;
         beginEdit();
+        drag.begin (*this, e, 1.0f - normValue, st::feel::pixelsFor (param));       // down bends the line down, which is more
     }
-    void mouseDrag (const juce::MouseEvent& e) override
-    {
-        if (! gestureActive) return;
-        from = juce::jlimit (0.0f, 1.0f, from + (e.position.y - last) / (e.mods.isShiftDown() ? 800.0f : 120.0f));
-        last = e.position.y;
-        setNormalisedDuringEdit (from);
-    }
-    void mouseUp (const juce::MouseEvent&) override { endEdit(); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (1.0f - drag.move (e)); }
+    void mouseUp (const juce::MouseEvent& e) override { endDrag (e); }
     void mouseDoubleClick (const juce::MouseEvent&) override { endEdit(); openValueEntry ({ 0, 14, 48, 20 }); }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { if (! gestureActive) turn.move (param, -WheelTurn::amount (w) * 0.15f); }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! gestureActive) wheelTurn.turnBy (param, undo, -st::feel::wheelSteps (e, w)); }
 private:
     struct State
     {
@@ -72,7 +65,6 @@ private:
     };
     StSynthProcessor& proc;
     State state;
-    float from = 0.0f, last = 0.0f;
 
     void addAmounts (juce::PopupMenu& m)
     {
@@ -108,23 +100,14 @@ public:
     {
         if (e.mods.isPopupMenu()) { showContextMenu ({}); return; }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
-        from = normValue;
-        last = e.position.y;
-        beginEdit();
+        beginDrag (e);
     }
-    void mouseDrag (const juce::MouseEvent& e) override
-    {
-        if (! gestureActive) return;
-        from = juce::jlimit (0.0f, 1.0f, from - (e.position.y - last) / (e.mods.isShiftDown() ? 1200.0f : 160.0f));
-        last = e.position.y;
-        setNormalisedDuringEdit (from);
-    }
-    void mouseUp (const juce::MouseEvent&) override { endEdit(); repaint(); }
+    void mouseDrag (const juce::MouseEvent& e) override { moveDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override { repaint(); endDrag (e); }
     void mouseDoubleClick (const juce::MouseEvent&) override { endEdit(); openValueEntry (getLocalBounds()); }
-    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) override { if (! gestureActive) turn.move (param, WheelTurn::amount (w) * 0.15f); }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 private:
     juce::String other;
-    float from = 0.0f, last = 0.0f;
 };
 
 /** A light for each voice there is, as bright as the voice is loud, and the count in words. */

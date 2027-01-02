@@ -180,8 +180,8 @@ static test::Suite bars ("Effect bars", []
     auto& p = w.p;
     const auto mix = ids::fx (Fx::reverb, "mix");
     const float before = w.get (mix);
-    drag (w.bar (Fx::reverb), { 10.0f, 5.0f }, { 27.0f, 0.0f });
-    test::check (near (w.get (mix), before + 50.0f, 0.6f), "half the bar is half the mix: " + juce::String (w.get (mix)));
+    drag (w.bar (Fx::reverb), { 10.0f, 5.0f }, { 0.5f * st::feel::travel, 0.0f });
+    test::check (near (w.get (mix), before + 50.0f, 0.6f), "half the travel of a dial is half the mix: " + juce::String (w.get (mix)));
     w.undo();
     test::check (near (w.get (mix), before), "one step back");
     press (w.bar (Fx::reverb), { 10.0f, 5.0f }, cmd);
@@ -189,7 +189,7 @@ static test::Suite bars ("Effect bars", []
     st::testing::doubleClick (w.bar (Fx::reverb), { 10.0f, 5.0f });
     typeInto (w.tile (Fx::reverb), "64%");
     test::check (near (w.get (mix), 64.0f, 0.1f), "a double click types");
-    drag (w.bar (Fx::width), { 10.0f, 5.0f }, { 60.0f, 0.0f });
+    drag (w.bar (Fx::width), { 10.0f, 5.0f }, { 0.6f * st::feel::travel, 0.0f });
     test::check (near (w.get (ids::fx (Fx::width, "width")), 200.0f), "the width has a bar, too");
 
     // the equaliser: three gains with one hand
@@ -197,13 +197,13 @@ static test::Suite bars ("Effect bars", []
     test::set (p, gains[0], 6.0f); test::set (p, gains[1], -4.0f); test::set (p, gains[2], 2.0f);
     w.settle();
     auto& eq = w.bar (Fx::eq);
-    drag (eq, { 50.0f, 5.0f }, { -27.0f, 0.0f });
+    drag (eq, { 50.0f, 5.0f }, { -0.5f * st::feel::travel, 0.0f });
     w.settle();
     test::check (near (w.get (gains[0]), 3.0f, 0.06f) && near (w.get (gains[1]), -2.0f, 0.06f) && near (w.get (gains[2]), 1.0f, 0.06f), "half as strong");
-    drag (eq, { 20.0f, 5.0f }, { -60.0f, 0.0f });
+    drag (eq, { 20.0f, 5.0f }, { -1.1f * st::feel::travel, 0.0f });
     w.settle();
     test::check (near (w.get (gains[0]), 0.0f), "down to nothing");
-    drag (eq, { 5.0f, 5.0f }, { 60.0f, 0.0f });
+    drag (eq, { 5.0f, 5.0f }, { 1.1f * st::feel::travel, 0.0f });
     w.settle();
     test::check (near (w.get (gains[0]), 6.0f, 0.06f) && near (w.get (gains[1]), -4.0f, 0.06f), "and back to where they were");
     w.undo();
@@ -465,12 +465,12 @@ static test::Suite voice ("Voice panel", []
     auto& curve = w.find ("velocityCurve");
     test::set (w.p, bend, 0.0f);
     w.settle();
-    drag (curve, { 24.0f, 24.0f }, { 0.0f, -30.0f });
+    drag (curve, { 24.0f, 24.0f }, { 0.0f, -120.0f });
     test::check (near (w.get (bend), -50.0f, 1.0f), "upwards: loud sooner, " + juce::String (w.get (bend)));
     w.undo();
     test::check (near (w.get (bend), 0.0f), "one step back");
     const float before = w.get (amount);
-    drag (w.find ("velocityAmount"), { 30.0f, 7.0f }, { 0.0f, before > 50.0f ? 32.0f : -32.0f });
+    drag (w.find ("velocityAmount"), { 30.0f, 7.0f }, { 0.0f, before > 50.0f ? 96.0f : -96.0f });
     test::check (near (std::abs (w.get (amount) - before), 20.0f, 0.5f), "the caption sets how much of it reaches the level");
     st::testing::doubleClick (w.find ("velocityAmount"), { 30.0f, 7.0f });
     typeInto (w.find ("velocityAmount"), "35");
@@ -503,12 +503,21 @@ static test::Suite matrix ("Modulation matrix", []
     test::check (route (src, dst).bipolar != routes[0].bipolar, "the other way of moving");
     w.undo();
     drag (row, depth, { 20.0f, 0.0f });
-    test::check (near (route (src, dst).depth, routes[0].depth + 0.4f, 0.002f), "dragged deeper: " + juce::String (route (src, dst).depth));
+    test::check (near (route (src, dst).depth, routes[0].depth + 2.0f * 20.0f / st::feel::travel, 0.002f), "dragged deeper: " + juce::String (route (src, dst).depth));
     w.undo();
     test::check (near (route (src, dst).depth, routes[0].depth, 0.0001f), "in one step");
     st::testing::doubleClick (row, depth);
     typeInto (row, juce::String::fromUTF8 ("\xe2\x88\x92") + "35%");
     test::check (near (route (src, dst).depth, -0.35f, 0.0001f), "typed, with a minus sign as it is shown");
+    // the wheel over it: small moves add up, and one turn is one step
+    const float typed = route (src, dst).depth;
+    row.mouseMove (event (row, depth, depth, 0, false));
+    st::pumpMessages (0.35);                                    // (the table has just been laid out, which counts as scrolling)
+    for (int i = 0; i < 32; ++i) row.mouseWheelMove (event (row, depth, depth, 0, false), { 0.0f, 1.0f / 512.0f, false, true, false });
+    for (int i = 0; i < 8; ++i) row.mouseWheelMove (event (row, depth, depth, 0, false), { 0.0f, 0.1f, false, true, true });
+    test::check (near (route (src, dst).depth, typed + 2.0f * 2.0f * st::feel::wheelStep, 0.0011f), "the wheel, two notches long: " + juce::String (route (src, dst).depth));
+    w.undo();
+    test::check (near (route (src, dst).depth, typed, 0.0001f), "one step back");
     press (row, depth, cmd);
     test::check (near (route (src, dst).depth, 0.4f, 0.0001f), "Cmd-click: the usual depth");
     w.undo(); w.undo();
@@ -543,7 +552,7 @@ static test::Suite matrix ("Modulation matrix", []
     now = patch.getRoutes();
     const auto least = std::min_element (now.begin(), now.end(), [] (auto& a, auto& b) { return std::pair (a.target, a.source) < std::pair (b.target, b.source); });
     const auto was = std::find_if (routes.begin(), routes.end(), [&] (auto& r) { return r.source == least->source && r.target == least->target; });
-    test::check (was != routes.end() && near (least->depth, was->depth + 0.2f, 0.002f), "sorted by target the first row is the lowest target");
+    test::check (was != routes.end() && near (least->depth, was->depth + 2.0f * 10.0f / st::feel::travel, 0.002f), "sorted by target the first row is the lowest target");
     press (w.find ("sortOrder"), { 10.0f, 10.0f });
 
     // a preset arrives while a depth is held

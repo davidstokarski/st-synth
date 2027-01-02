@@ -412,6 +412,47 @@ static test::Suite wheelTurns ("Gestures: one turn of the wheel is one undo step
     check (home.steps() == 1, "EQ curve: " + juce::String (home.steps()) + " steps");
 });
 
+static test::Suite oneFeel ("Gestures: every drag and every wheel is as slow as the family's", []
+{
+    Win home, chord (1, ViewKind::chord);
+    struct Case { Win& w; juce::Component& c; juce::Point<float> at; const char* id; float sign; bool sideways; };
+    const Case cases[] = { { home, home.controlOf ("a_pan"), middle (home.controlOf ("a_pan")), "a_pan", 1.0f, false }, { home, home.find ("a_fine"), { 20.0f, 8.0f }, "a_fine", 1.0f, false },
+                           { home, home.find ("a_random"), middle (home.find ("a_random")), "a_random", 1.0f, false }, { home, home.find ("a_pos"), { 150.0f, 60.0f }, "a_pos", 1.0f, false },
+                           { home, home.find ("velocityCurve"), { 20.0f, 20.0f }, "velocityCurve", -1.0f, false }, { home, home.find ("velocityAmount"), { 30.0f, 7.0f }, "velocityAmount", 1.0f, false },
+                           { home, home.find ("fxBar4"), { 10.0f, 5.0f }, "fxBar4", 1.0f, true }, { home, home.controlOf ("v_tuning"), middle (home.controlOf ("v_tuning")), "v_tuning", 1.0f, false },
+                           { chord, chord.find ("slope"), middle (chord.find ("slope")), "slope", 1.0f, false } };
+    for (auto& c : cases)
+    {
+        auto& prm = dynamic_cast<st::ParameterControl&> (c.c).getParameter();
+        const auto& range = prm.getNormalisableRange();
+        const float close = 0.0015f + range.interval / (range.end - range.start), share = 96.0f / st::feel::pixelsFor (prm);
+        const juce::String name = prm.getName (48);
+        prm.setValueNotifyingHost (0.5f);
+        c.w.settle();
+        auto moved = [&] { const float by = prm.getValue() - 0.5f; prm.setValueNotifyingHost (0.5f); c.w.settle(); return by * c.sign; };
+        auto drag = [&] (juce::Point<float> by, int mods)
+        {
+            c.c.mouseDown (at (c.c, c.at, c.at, mods));
+            for (int i = 1; i <= 8; ++i) c.c.mouseDrag (at (c.c, c.at + by * (0.125f * (float) i), c.at, mods));
+            c.c.mouseUp (at (c.c, c.at + by, c.at, mods));
+            return moved();
+        };
+        for (auto way : { juce::Point<float> (0.0f, -96.0f), juce::Point<float> (96.0f, 0.0f) })
+            if (way.x < 1.0f || c.sideways)
+            {
+                const float all = drag (way, 0), fine = drag (way, shift);
+                check (std::abs (all - share) < close, name + ", 96 px: " + juce::String (all, 4) + " for " + juce::String (share, 4));
+                check (std::abs (fine - share * st::feel::fine) < close, name + ", with Shift: " + juce::String (fine, 4));
+            }
+        const float notch = st::feel::wheelTarget (prm, 0.5f, 1.0f) - 0.5f;
+        wheel (c.c, c.at, 0.3f, false, false);
+        const float once = moved();
+        check (std::abs (once - notch) < close, name + ", a notch: " + juce::String (once, 4) + " for " + juce::String (notch, 4));
+        c.c.mouseWheelMove (mouseEvent (c.c, c.at), { 0.0f, 0.2f, false, true, true });
+        check (juce::exactlyEqual (moved(), 0.0f), name + ": nothing once the fingers have left");
+    }
+});
+
 static test::Suite wheelReversed ("Gestures: the wheel turns every control the same way", []
 {
     // a mouse with "natural" scrolling: the system turns the sign and says so
@@ -762,10 +803,10 @@ static test::Suite warmth ("Gestures: warmth in the footer", []
     w.forget();
     const auto from = middle (field);
     field.mouseDown (at (field, from, from));
-    for (int i = 1; i <= 4; ++i) field.mouseDrag (at (field, from.translated (0.0f, -10.0f * (float) i), from));
-    field.mouseUp (at (field, from.translated (0.0f, -40.0f), from));
+    for (int i = 1; i <= 4; ++i) field.mouseDrag (at (field, from.translated (0.0f, -24.0f * (float) i), from));
+    field.mouseUp (at (field, from.translated (0.0f, -96.0f), from));
     w.settle();
-    check (std::abs (test::get (w.p, "v_warmth") - 60.0f) < 0.6f, "40 px up are 20 %: " + juce::String (test::get (w.p, "v_warmth")));
+    check (std::abs (test::get (w.p, "v_warmth") - 60.0f) < 0.6f, "96 px up are 20 %: " + juce::String (test::get (w.p, "v_warmth")));
     check (w.steps() == 1 && w.p.undoManager.getUndoDescription().startsWith ("Warmth"), "one step: " + w.p.undoManager.getUndoDescription());
     w.p.undoLastStep();
     w.settle();

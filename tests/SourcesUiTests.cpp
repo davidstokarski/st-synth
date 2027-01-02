@@ -89,7 +89,7 @@ void testDisplay()
     st::StateUndoManager::takeValuesOf (&w.p.undoManager);
     w.p.undoManager.clearUndoHistory();
     drag (d, { 150.0f, 60.0f }, { 150.0f, 24.0f });
-    check (std::abs (get (w.p, "a_pos") - 70.0f) < 0.6f, "dragging up in the picture moves the position: " + juce::String (get (w.p, "a_pos")));
+    check (std::abs (get (w.p, "a_pos") - 57.5f) < 0.6f, "dragging up in the picture moves the position, as slowly as a dial: " + juce::String (get (w.p, "a_pos")));
     w.settle (20);
     w.p.undoManager.undo();
     w.settle (20);
@@ -205,11 +205,11 @@ void testRandom()
     const auto now = juce::Time::getCurrentTime();
     auto at = [&] (float y) -> juce::MouseEvent { return { juce::Desktop::getInstance().getMainMouseSource(), { 6.0f, 6.0f + y }, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &sign, &sign, now, { 6.0f, 6.0f }, now, 1, true }; };
     sign.mouseDown (at (0.0f));
-    for (int i = 1; i <= 4; ++i) sign.mouseDrag (at (15.0f * (float) i));
+    for (int i = 1; i <= 4; ++i) sign.mouseDrag (at (72.0f * (float) i));
     w.settle (60);
     check (std::abs (get (w.p, "a_random") - 40.0f) < 1.0f && phase.getCaption() == w.p.param ("a_random").getCurrentValueAsText(), "a drag down makes it less, and the value stands beside it: " + phase.getCaption());
-    sign.mouseDrag (at (40.0f));
-    sign.mouseUp (at (40.0f));
+    sign.mouseDrag (at (192.0f));
+    sign.mouseUp (at (192.0f));
     w.settle (60);
     check (std::abs (get (w.p, "a_random") - 60.0f) < 1.0f && phase.getCaption() == "Phase", "a drag up more; then the caption is back");
     w.p.undoLastStep();
