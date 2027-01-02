@@ -453,6 +453,76 @@ static test::Suite oneFeel ("Gestures: every drag and every wheel is as slow as 
     }
 });
 
+static test::Suite smallThings ("Gestures: decibels, handles under the pointer, small moves of the wheel", []
+{
+    Win w;
+    auto& out = w.controlOf (ids::outGain);
+    test::set (w.p, ids::outGain, 0.0f);
+    w.settle();
+    wheel (out, middle (out), 0.3f, false, false);
+    check (std::abs (test::get (w.p, ids::outGain) - 0.2f) < 0.001f, "Out, a notch is 0.2 dB: " + juce::String (test::get (w.p, ids::outGain)));
+    test::set (w.p, ids::outGain, 0.0f);
+    w.settle();
+    out.mouseDown (at (out, middle (out), middle (out)));
+    out.mouseDrag (at (out, middle (out).translated (0.0f, -60.0f), middle (out)));
+    out.mouseUp (at (out, middle (out).translated (0.0f, -60.0f), middle (out)));
+    check (std::abs (test::get (w.p, ids::outGain) - 6.0f) < 0.01f, "a pixel is 0.1 dB: " + juce::String (test::get (w.p, ids::outGain)));
+
+    // the slider beside the picture of a source goes with the pointer, up and down only
+    auto& picture = w.find ("a_picture");
+    test::set (w.p, "a_pos", 50.0f);
+    w.settle();
+    const float tall = (float) picture.getHeight() - 28.0f;
+    const juce::Point<float> cap ((float) picture.getWidth() - 9.0f, 20.0f + 0.5f * tall);
+    picture.mouseDown (at (picture, cap, cap));
+    picture.mouseDrag (at (picture, cap.translated (-60.0f, 0.0f), cap));
+    const float aside = test::get (w.p, "a_pos");
+    picture.mouseDrag (at (picture, cap.translated (-60.0f, -0.25f * tall), cap));
+    picture.mouseUp (at (picture, cap.translated (-60.0f, -0.25f * tall), cap));
+    check (std::abs (aside - 50.0f) < 0.01f && std::abs (test::get (w.p, "a_pos") - 75.0f) < 0.01f, "the slider of Position: " + juce::String (aside) + " aside, " + juce::String (test::get (w.p, "a_pos")) + " a quarter up");
+
+    // two fingers, slowly, with Shift: less than a hundredth each time
+    auto& coarse = w.find ("a_coarse");
+    test::set (w.p, "a_coarse", 0.0f);
+    w.settle();
+    for (int i = 0; i < 40; ++i) coarse.mouseWheelMove (mouseEvent (coarse, { 20.0f, 8.0f }, 1, shift), { 0.0f, 0.0005f, false, true, false });
+    check (std::abs (test::get (w.p, "a_coarse") - 0.16f) < 0.011f, "small moves over Coarse add up: " + juce::String (test::get (w.p, "a_coarse")));
+});
+
+static test::Suite wheelResting ("Gestures: the wheel stays with the point it began on while the mouse rests", []
+{
+    Win w;
+    w.ed->showEffect (Fx::eq, w.find ("fxTile5"));
+    const auto low = ids::fx (Fx::eq, "lowgain"), mid = ids::fx (Fx::eq, "midgain"), q = ids::fx (Fx::eq, "midq");
+    test::set (w.p, low, 0.0f); test::set (w.p, mid, 0.0f);
+    test::set (w.p, ids::fx (Fx::eq, "lowfreq"), 120.0f); test::set (w.p, ids::fx (Fx::eq, "midfreq"), 1000.0f);
+    w.settle();
+    w.forget();
+    auto& curve = w.find ("eqCurve");
+    auto pointAt = [&] (float hz) { return juce::Point<float> ((float) curve.getWidth() * std::log2 (hz / 20.0f) / 9.9657843f, (float) curve.getHeight() * 0.5f); };
+    auto turn = [&] (juce::Point<float> p) { wheel (curve, p, 0.25f, false, false); curve.mouseMove (mouseEvent (curve, p)); w.ed->tick (1.0 / 60.0); };
+    for (int i = 0; i < 60; ++i) turn (pointAt (120.0f));
+    check (std::abs (test::get (w.p, low) - 12.0f) < 0.02f && w.steps() == 1, "60 notches: " + juce::String (test::get (w.p, low)) + " dB in " + juce::String (w.steps()) + " steps");
+    const float wide = test::get (w.p, q);
+    curve.mouseMove (mouseEvent (curve, pointAt (1000.0f)));
+    turn (pointAt (1000.0f));
+    check (test::get (w.p, q) > wide * 1.01f && std::abs (test::get (w.p, low) - 12.0f) < 0.02f, "over another point, at once: that one");
+
+    // a depth in the matrix: undone in the middle of a turn, what follows is a step with its name
+    w.p.patch.setRoute ({ srcLfo, target::indexOf ("a_pan"), 0.3f });
+    w.ed->showMatrix();
+    w.settle (350);
+    w.forget();
+    auto& row = w.find ("route" + juce::String ((int) w.p.patch.getRoutes().size()));
+    const juce::Point<float> depth (430.0f, 12.0f);
+    row.mouseMove (mouseEvent (row, depth));
+    wheel (row, depth, 0.25f, false, false);
+    w.p.undoLastStep();
+    w.settle (5);
+    wheel (row, depth, 0.25f, false, false);
+    check (w.steps() == 1 && w.p.undoManager.getUndoDescription() == "Modulation depth", "the step is called \"" + w.p.undoManager.getUndoDescription() + "\"");
+});
+
 static test::Suite wheelReversed ("Gestures: the wheel turns every control the same way", []
 {
     // a mouse with "natural" scrolling: the system turns the sign and says so

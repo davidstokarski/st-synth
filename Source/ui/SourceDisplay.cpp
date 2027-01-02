@@ -243,17 +243,17 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
             return;
         }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { resetToDefault(); return; }
-        // beside the pointer the cap of the slider keeps pace with it; in the picture the way is longer
-        const bool slider = onSlider (e.position);
-        beginEdit();
-        drag.begin (*this, e, normValue, slider ? (float) getHeight() - 28.0f : st::feel::pixelsFor (param), st::ValueDrag::Axis::vertical, ! slider);
+        // the cap of the slider lies under the pointer and goes with it; in the picture the way is longer
+        grabbed = onSlider (e.position) ? normValue : -1.0f;
+        if (grabbed < 0.0f) beginDrag (e); else { beginEdit(); trail.begin (e); }
         repaint();
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (gestureActive) setNormalisedDuringEdit (drag.move (e));
+        if (grabbed < 0.0f) moveDrag (e);
+        else if (gestureActive) setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, grabbed - trail.move (e).y / ((float) getHeight() - 28.0f)));
     }
-    void mouseUp (const juce::MouseEvent& e) override { endEdit(); repaint(); drag.end (e); }
+    void mouseUp (const juce::MouseEvent& e) override { repaint(); endDrag (e); }
     void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) { endEdit(); type(); } }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 
@@ -314,6 +314,8 @@ private:
     juce::Image kept;
     float keptScale = 0.0f;
     bool dirty = true, fileOver = false;
+    st::PointerTrail trail;
+    float grabbed = -1.0f;                                  // where the slider was when its cap was taken; below 0: the picture is dragged
     float lastPosition = 0.0f, lastSpray = 0.0f;            // where the last note has read, with modulation
     float behind = 0.0f, behindSpray = 0.0f;                // on the way from one voice to another: how far from where it reads
     std::uint32_t followed = 0;                             // LiveSound::getNote() of the voice that leads

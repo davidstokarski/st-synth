@@ -99,18 +99,22 @@ class CoarseSlot : public PitchSlot
 {
 public:
     CoarseSlot (Services& s, int source) : PitchSlot (s, source, target::coarse, "Coarse") {}
-    void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (near (param.convertFrom0to1 (drag.move (e)), e)); }
+    void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (rounded (param.convertFrom0to1 (drag.move (e)), e)); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         const float steps = st::feel::wheelSteps (e, w);
         if (gestureActive || juce::exactlyEqual (steps, 0.0f)) return;
         turn.begin (&param);
         const float by = e.mods.isShiftDown() ? steps : (float) turn.entries (&param, steps);
-        if (! juce::exactlyEqual (by, 0.0f)) turn.set (param, near (param.convertFrom0to1 (normValue) + by, e));
+        if (juce::exactlyEqual (by, 0.0f)) return;
+        const float now = param.convertFrom0to1 (param.getValue());
+        if (std::abs (turned - now) > 0.0051f) turned = now;                    // moved by something else, or to a whole semitone
+        turn.set (param, rounded (turned = juce::jlimit (-48.0f, 48.0f, turned + by), e));
     }
 private:
     WheelTurn turn { *undo };
-    float near (float semitones, const juce::MouseEvent& e) const { return param.convertTo0to1 (juce::jlimit (-48.0f, 48.0f, e.mods.isShiftDown() ? std::round (semitones * 100.0f) * 0.01f : std::round (semitones))); }
+    float turned = 0.0f;                        // where the wheel has got to: small moves add up between hundredths
+    float rounded (float semitones, const juce::MouseEvent& e) const { return param.convertTo0to1 (juce::jlimit (-48.0f, 48.0f, e.mods.isShiftDown() ? std::round (semitones * 100.0f) * 0.01f : std::round (semitones))); }
 };
 
 /** A small number with arrows (unison, grains). */

@@ -225,7 +225,7 @@ public:
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { edit ("Modulation depth", [] (ModRoute& r) { r.depth = usualDepth (r.target); }); return; }
         dragging = true;
         stepped = false;
-        drag.begin (*this, e, 0.5f + 0.5f * route.depth, st::feel::travel, st::ValueDrag::Axis::either);
+        drag.begin (*this, e, 0.5f + 0.5f * route.depth, st::feel::travel, st::ValueDrag::Axis::both);
     }
     void mouseDrag (const juce::MouseEvent& e) override { if (dragging && setDepth (2.0f * drag.move (e) - 1.0f, ! stepped)) stepped = true; }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
@@ -234,15 +234,20 @@ public:
         const float steps = st::feel::wheelSteps (e, w);
         if (dragging || juce::exactlyEqual (steps, 0.0f)) return;
         st::ValueEntry::closeAny();
-        const bool first = wheel.begins (this);
-        if (first) stepped = false;
-        if (first || std::abs (turned - route.depth) > 0.001f) turned = route.depth;            // (an undo moves it, too)
+        if (wheel.begins (this) || std::abs (turned - route.depth) > 0.001f) { turned = route.depth; stepped = false; }      // (an undo moves it, too)
         turned = juce::jlimit (-1.0f, 1.0f, turned + 2.0f * st::feel::wheelStep * steps);
         if (setDepth (turned, ! stepped)) stepped = true;
     }
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (dragging) { dragging = false; drag.end (e); point (e.mouseWasDraggedSinceMouseDown() ? e.getMouseDownPosition() : e.getPosition()); repaint(); return; }
+        if (drag.isActive())                                    // (also when the route has gone meanwhile: the pointer comes back)
+        {
+            dragging = false;
+            drag.end (e);
+            point (e.mouseWasDraggedSinceMouseDown() ? e.getMouseDownPosition() : e.getPosition());
+            repaint();
+            return;
+        }
         if (e.mods.isPopupMenu() || ! e.mouseWasClicked() || ! areaOf (zone).contains (e.getPosition())) return;
         switch (zone)
         {

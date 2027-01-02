@@ -438,6 +438,8 @@ public:
         const float n = st::feel::wheelTarget (p, p.getValue(), steps);
         if (! juce::approximatelyEqual (n, p.getValue())) p.setValueNotifyingHost (n);
     }
+    /** Whether this event of the wheel goes on with the turn of these (st::WheelTurn). */
+    bool goesOn (const juce::MouseEvent& e) { return turn.goesOn (e); }
     /** An event of a wheel: `change` sets what it moves, `step` names the turn. While a drag holds the parameters it is not heard. */
     template <typename Change, typename Name> void wheel (Change&& change, Name&& step)
     {
@@ -648,7 +650,7 @@ public:
             return;
         }
         if (strength != nullptr) strength->begin(); else beginEdit();
-        drag.begin (*this, e, strength != nullptr ? strength->get() : normValue, strength != nullptr ? st::feel::travel : st::feel::pixelsFor (param), st::ValueDrag::Axis::either);
+        drag.begin (*this, e, strength != nullptr ? strength->get() : normValue, strength != nullptr ? st::feel::travel : st::feel::pixelsFor (param), st::ValueDrag::Axis::both);
         holding = true;
         touched();
     }
@@ -1111,7 +1113,7 @@ public:
     {
         setComponentID ("eqCurve");
         setTitle ("EQ curve");
-        setTooltip (juce::String ("Drag a point: frequency and gain. Wheel: width of the middle band. ") + st::platform::kCmdKey + "-click resets, double-click types.");
+        setTooltip (juce::String ("Drag a point: frequency and gain. Wheel: width of the middle band, gain of the others. ") + st::platform::kCmdKey + "-click resets, double-click types.");
         static constexpr const char* const parts[][3] = { { "lowgain", "lowfreq", nullptr }, { "midgain", "midfreq", "midq" }, { "highgain", "highfreq", nullptr } };
         for (auto& b : parts)
         {
@@ -1173,11 +1175,12 @@ public:
             text (g, words, r.getRight() - 9.0f, 15.0f, 9.5f, white(), Anchor::right);
         }
     }
-    void mouseMove (const juce::MouseEvent& e) override { point (bandAt (e.position)); }
-    void mouseExit (const juce::MouseEvent&) override { point (-1); }
+    void mouseMove (const juce::MouseEvent& e) override { if (! goesOn (e)) point (bandAt (e.position)); }
+    void mouseExit (const juce::MouseEvent&) override { turned = -1; point (-1); }
     void mouseDown (const juce::MouseEvent& e) override
     {
         const int b = bandAt (e.position);
+        turned = -1;
         point (b);
         if (b < 0) return;
         auto& band = *bands[(size_t) b];
@@ -1211,10 +1214,12 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& e) override { if (const int b = bandAt (e.position); b >= 0) type (b); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        const int b = held >= 0 ? held : bandAt (e.position);
         const float steps = st::feel::wheelSteps (e, w);
-        if (b < 0 || juce::exactlyEqual (steps, 0.0f)) return;
+        if (juce::exactlyEqual (steps, 0.0f)) return;
+        const int b = held >= 0 ? held : goesOn (e) ? turned : bandAt (e.position);
+        if (b < 0) return;
         auto& band = *bands[(size_t) b];
+        if (held < 0 && std::exchange (turned, b) != b) band.goesOn (e);            // the turn begins in this place
         auto turn = [&] { band.nudge (b == 1 ? 2 : 0, steps); };
         if (held < 0) band.wheel (turn, [&] { return step (b); });
         else { turn(); at.y = band.get (0); }                           // a part of the drag
@@ -1227,9 +1232,14 @@ private:
     std::vector<std::unique_ptr<Together>> bands;                       // gain, frequency (, Q)
     Scene set, live;                                                    // as set, and with modulation
     st::ValueEntry field;
-    int over = -1, held = -1;
+    int over = -1, held = -1, turned = -1;                              // turned: by the wheel, which takes the point away from under the pointer
     juce::Point<float> at, last;
 
+    bool goesOn (const juce::MouseEvent& e)
+    {
+        if (turned >= 0 && ! bands[(size_t) turned]->goesOn (e)) turned = -1;
+        return turned >= 0;
+    }
     float perDb() const { return ((float) getHeight() * 0.5f - 10.0f) / 20.0f; }
     float xOf (float hz) const { return (float) getWidth() * std::log2 (hz / 20.0f) / octaves; }
     float hzAt (float x) const { return 20.0f * std::exp2 (octaves * x / (float) getWidth()); }
