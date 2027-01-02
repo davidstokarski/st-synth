@@ -509,15 +509,23 @@ static test::Suite matrix ("Modulation matrix", []
     st::testing::doubleClick (row, depth);
     typeInto (row, juce::String::fromUTF8 ("\xe2\x88\x92") + "35%");
     test::check (near (route (src, dst).depth, -0.35f, 0.0001f), "typed, with a minus sign as it is shown");
-    // the wheel over it: small moves add up, and one turn is one step
+    // the wheel over it belongs to the list while that is longer than its view
     const float typed = route (src, dst).depth;
     row.mouseMove (event (row, depth, depth, 0, false));
-    st::pumpMessages (0.35);                                    // (the table has just been laid out, which counts as scrolling)
+    test::check (all > 14, "the preset has more routes than fit: " + juce::String (all));
+    row.mouseWheelMove (event (row, depth, depth, 0, false), { 0.0f, 0.25f, false, false, false });
+    test::check (near (route (src, dst).depth, typed, 0.0f), "a longer table: no depth turns");
+    // in a short one small moves add up, and one turn is one step
+    patch.beginStep ("Shorter");
+    for (int i = 10; i < all; ++i) patch.removeRoute (routes[(size_t) i].source, routes[(size_t) i].target);
+    w.settle();
     for (int i = 0; i < 32; ++i) row.mouseWheelMove (event (row, depth, depth, 0, false), { 0.0f, 1.0f / 512.0f, false, true, false });
     for (int i = 0; i < 8; ++i) row.mouseWheelMove (event (row, depth, depth, 0, false), { 0.0f, 0.1f, false, true, true });
     test::check (near (route (src, dst).depth, typed + 2.0f * 2.0f * st::feel::wheelStep, 0.0011f), "the wheel, two notches long: " + juce::String (route (src, dst).depth));
     w.undo();
     test::check (near (route (src, dst).depth, typed, 0.0001f), "one step back");
+    w.undo();
+    test::check (shown() == all, "all of them again");
     press (row, depth, cmd);
     test::check (near (route (src, dst).depth, 0.4f, 0.0001f), "Cmd-click: the usual depth");
     w.undo(); w.undo();

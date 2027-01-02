@@ -138,14 +138,15 @@ private:
         std::function<juce::String (float)> textFor;
         float idealWidth() const;
         void paint (juce::Graphics&) override;
-        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
-        void mouseExit (const juce::MouseEvent&) override { repaint(); }
+        void mouseEnter (const juce::MouseEvent&) override { over = true; repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { over = false; valueChanged(); }         // (now it may become shorter)
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent& e) override { endDrag (e); }
         void mouseDoubleClick (const juce::MouseEvent&) override;
-        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! menu) turnWheel (param, e, w); }
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         std::function<void()> onTextChanged;
+        bool over = false;
     private:
         juce::String caption;
         bool menu;

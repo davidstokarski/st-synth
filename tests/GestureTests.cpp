@@ -509,6 +509,8 @@ static test::Suite wheelResting ("Gestures: the wheel stays with the point it be
     check (test::get (w.p, q) > wide * 1.01f && std::abs (test::get (w.p, low) - 12.0f) < 0.02f, "over another point, at once: that one");
 
     // a depth in the matrix: undone in the middle of a turn, what follows is a step with its name
+    const auto routes = w.p.patch.getRoutes();
+    for (size_t i = 10; i < routes.size(); ++i) w.p.patch.removeRoute (routes[i].source, routes[i].target);      // (a longer table takes the wheel itself)
     w.p.patch.setRoute ({ srcLfo, target::indexOf ("a_pan"), 0.3f });
     w.ed->showMatrix();
     w.settle (350);

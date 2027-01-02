@@ -456,6 +456,10 @@ void Footer::Field::mouseDown (const juce::MouseEvent& e)
     beginDrag (e);
 }
 void Footer::Field::mouseDrag (const juce::MouseEvent& e) { moveDrag (e); }
+void Footer::Field::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (menu) wheelTurn.turnBy (param, undo, -st::feel::wheelSteps (e, w)); else turnWheel (param, e, w);      // up the list, like a Drop
+}
 void Footer::Field::mouseDoubleClick (const juce::MouseEvent&) { if (! menu) { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (juce::jmax (70, getWidth()), 22)); } }
 
 Footer::Footer (Services& s) : services (s), out (s, ids::outGain, "Out", false)
@@ -475,11 +479,13 @@ Footer::Footer (Services& s) : services (s), out (s, ids::outGain, "Out", false)
 }
 void Footer::place()
 {
+    // (one under the pointer keeps its room, or its end would leave the pointer that turns it)
+    auto room = [] (const Field& f, int more) { const int w = (int) std::ceil (f.idealWidth()) + more; return f.over ? juce::jmax (w, f.getWidth()) : w; };
     int x = 28;
-    for (auto& f : fields) { const int w = (int) std::ceil (f->idealWidth()); f->setBounds (x, 8, w + 4, 32); x += w + 28; }
-    const int w = (int) std::ceil (out.idealWidth());
-    out.setBounds (1246 - w, 8, w + 2, 32);
-    right = { 860, 0, 1246 - w - 28 - 860, getHeight() };
+    for (auto& f : fields) { const int w = room (*f, 4); f->setBounds (x, 8, w, 32); x += w + 24; }
+    const int w = room (out, 2);
+    out.setBounds (1248 - w, 8, w, 32);
+    right = { 860, 0, 1248 - w - 28 - 860, getHeight() };
     repaint (right);
 }
 void Footer::resized() { place(); }

@@ -108,7 +108,7 @@ public:
     /** `from` became `to`: the table changes the patch and stays in the same place. */
     std::function<void (const ModRoute& from, const ModRoute& to, const juce::String& step)> onChange;
     std::function<void (const ModRoute&)> onRemove;
-    std::function<bool()> isScrolling;                          // the list is on its way: the wheel belongs to it
+    std::function<bool()> scrolls;                              // the list is longer than its view: the wheel belongs to it
 
     enum class Zone { none, on, source, live, target, depth, value, both, remove };
     static juce::Rectangle<int> areaOf (Zone z)
@@ -206,7 +206,7 @@ public:
             case Zone::on:     return route.on ? "On. Click: off" : "Off. Click: on";
             case Zone::live:   return "Where the source is right now";
             case Zone::target: return rests.isEmpty() ? juce::String() : "Nothing is heard of it: " + rests;
-            case Zone::depth: case Zone::value: return "Drag: how far it moves the knob. Double-click types.";
+            case Zone::depth: case Zone::value: return juce::String (scrolls() ? "Drag" : "Drag or wheel") + ": how far it moves the knob. Double-click types.";
             case Zone::both:   return isNaturallyBipolar (route.source) ? "This source always goes both ways" : route.bipolar ? "Both ways around the knob. Click: one way only" : "One way from the knob. Click: both ways around it";
             case Zone::remove: return "Remove";
             case Zone::source: case Zone::none: break;
@@ -230,7 +230,7 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override { if (dragging && setDepth (2.0f * drag.move (e) - 1.0f, ! stepped)) stepped = true; }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
-        if ((zone != Zone::depth && zone != Zone::value) || (isScrolling && isScrolling())) { juce::Component::mouseWheelMove (e, w); return; }
+        if ((zone != Zone::depth && zone != Zone::value) || scrolls()) { juce::Component::mouseWheelMove (e, w); return; }
         const float steps = st::feel::wheelSteps (e, w);
         if (dragging || juce::exactlyEqual (steps, 0.0f)) return;
         st::ValueEntry::closeAny();
@@ -453,11 +453,7 @@ private:
     Services& services;
     StSynthProcessor& proc;
     juce::Component list;                                               // before the viewport that shows it
-    struct Scroll : juce::Viewport                                      // knows when it was moved last
-    {
-        void visibleAreaChanged (const juce::Rectangle<int>&) override { movedAt = juce::Time::getMillisecondCounterHiRes(); }
-        double movedAt = 0.0;
-    } viewport;
+    juce::Viewport viewport;
     std::vector<std::unique_ptr<RouteRow>> rows;                        // as many as were ever needed
     std::vector<std::unique_ptr<Chip>> sorts;
     Chip addSource, addTarget;
@@ -475,7 +471,7 @@ private:
             r.setComponentID ("route" + juce::String (rows.size()));
             r.setBounds (0, (int) (rows.size() - 1) * rowHeight, rowWidth, rowHeight);
             r.onChange = [this] (auto& from, auto& to, auto& step) { change (from, to, step); };
-            r.isScrolling = [this] { return juce::Time::getMillisecondCounterHiRes() - viewport.movedAt < 300.0; };
+            r.scrolls = [this] { return list.getHeight() > viewport.getHeight(); };
             r.onRemove = [this] (auto& route) { proc.patch.beginStep ("Remove modulation"); proc.patch.removeRoute (route.source, route.target); rebuild(); };
             list.addChildComponent (r);
         }
