@@ -342,7 +342,7 @@ void NumberSlot::mouseDrag (const juce::MouseEvent& e) { moveDrag (e); }
 void NumberSlot::mouseUp (const juce::MouseEvent& e) { endDrag (e); }
 void NumberSlot::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (look == Look::stepper && e.position.x > (float) getWidth() - 17.0f) return;
+    if (! isPlain (e) || (look == Look::stepper && e.position.x > (float) getWidth() - 17.0f)) return;
     endEdit();
     openValueEntry (getLocalBounds());
 }

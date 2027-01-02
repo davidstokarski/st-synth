@@ -55,7 +55,7 @@ public:
     }
     void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (1.0f - drag.move (e)); }
     void mouseUp (const juce::MouseEvent& e) override { endDrag (e); }
-    void mouseDoubleClick (const juce::MouseEvent&) override { endEdit(); openValueEntry ({ 0, 14, 48, 20 }); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) { endEdit(); openValueEntry ({ 0, 14, 48, 20 }); } }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! gestureActive) wheelTurn.turnBy (param, undo, -st::feel::wheelSteps (e, w)); }
 private:
     struct State
@@ -104,7 +104,7 @@ public:
     }
     void mouseDrag (const juce::MouseEvent& e) override { moveDrag (e); }
     void mouseUp (const juce::MouseEvent& e) override { repaint(); endDrag (e); }
-    void mouseDoubleClick (const juce::MouseEvent&) override { endEdit(); openValueEntry (getLocalBounds()); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) { endEdit(); openValueEntry (getLocalBounds()); } }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 private:
     juce::String other;

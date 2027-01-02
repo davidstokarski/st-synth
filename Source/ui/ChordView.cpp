@@ -961,7 +961,7 @@ public:
         container->startDragging (kDragged + juce::String (c.root) + "," + juce::String (c.bass) + "," + juce::String ((int) c.mask), this, juce::ScaledImage (ghost, 2.0), false, nullptr, &e.source);
     }
     void mouseUp (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) harmony.stop(); repaint(); }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) harmony.storeSuggestion (index); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) harmony.storeSuggestion (index); }
 private:
     Harmony& harmony;
     const int index;
@@ -1210,7 +1210,7 @@ public:
         endEdit();
         repaint();
     }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isAnyModifierKeyDown()) type(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) type(); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 private:
     static constexpr float kSide = 12.0f, kTravel = 122.0f;
@@ -1295,7 +1295,7 @@ public:
     }
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (e.mods.isPopupMenu()) return;
+        if (! isPlain (e)) return;
         if (nameArea().contains (e.getPosition())) rename();
         else openValueEntry ({ kWidth / 2 - 32, kMiddleY - 14, 64, 22 });
     }

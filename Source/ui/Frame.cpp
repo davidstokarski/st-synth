@@ -460,7 +460,7 @@ void Footer::Field::mouseWheelMove (const juce::MouseEvent& e, const juce::Mouse
 {
     if (menu) wheelTurn.turnBy (param, undo, -st::feel::wheelSteps (e, w)); else turnWheel (param, e, w);      // up the list, like a Drop
 }
-void Footer::Field::mouseDoubleClick (const juce::MouseEvent&) { if (! menu) { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (juce::jmax (70, getWidth()), 22)); } }
+void Footer::Field::mouseDoubleClick (const juce::MouseEvent& e) { if (! menu && isPlain (e)) { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (juce::jmax (70, getWidth()), 22)); } }
 
 Footer::Footer (Services& s) : services (s), out (s, ids::outGain, "Out", false)
 {

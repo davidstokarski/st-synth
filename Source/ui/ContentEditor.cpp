@@ -349,7 +349,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override { waiting = false; if (painting) { painting = false; sound.end(); } }
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (e.mods.isAnyModifierKeyDown()) return;
+        if (! isPlain (e)) return;
         const int h = harmonicAt (e.position.x);
         sound.takeBack();                                   // the first click has painted
         entry.open (*this, juce::Rectangle<int> (58, 18).withCentre ({ juce::jlimit (36, getWidth() - 36, juce::roundToInt (xOf (h))), 32 }),
@@ -533,7 +533,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
         if (std::exchange (justAdded, false)) return;               // two clicks on the plus: the second one met the new frame
-        if (const int i = tileAt (e.position); i >= 0 && i < sound.count() && ! e.mods.isPopupMenu() && onListen) onListen();
+        if (const int i = tileAt (e.position); i >= 0 && i < sound.count() && isPlain (e) && onListen) onListen();
     }
 private:
     DrawnSound& sound;
@@ -618,7 +618,7 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override { if (gestureActive) setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, (grabbed + trail.move (e).x - xOf (0.0f)) / (xOf (1.0f) - xOf (0.0f)))); }
     void mouseUp (const juce::MouseEvent&) override { endEdit(); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (frames > 1) turnWheel (param, e, w); }
-    void mouseDoubleClick (const juce::MouseEvent&) override { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (60, getHeight()).withX (juce::jlimit (0, getWidth() - 60, juce::roundToInt (xOf (normValue)) - 30))); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) { endEdit(); openValueEntry (getLocalBounds().withSizeKeepingCentre (60, getHeight()).withX (juce::jlimit (0, getWidth() - 60, juce::roundToInt (xOf (normValue)) - 30))); } }
     /** Goes to where the selected frame is read alone. */
     void listen() { if (sound.count() > 1) setNormalisedAsGesture ((float) sound.getSelected() / (float) (sound.count() - 1)); }
 private:
@@ -1044,7 +1044,7 @@ public:
     void mouseUp (const juce::MouseEvent&) override { places.finish(); drag = kNothing; }
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (peaks == nullptr || e.mods.isAnyModifierKeyDown()) return;
+        if (peaks == nullptr || ! isPlain (e)) return;
         if (const int part = partAt (e.position); part >= 0) { if (part != Places::spray) type ((Places::Which) part); return; }
         if (! window.isAll()) { show (0.0, 1.0); return; }
         const double a = state.granular ? regionFrom() : state.place[Places::start], b = state.granular ? regionTo() : state.place[Places::end], room = 0.02 * (b - a);
@@ -1148,16 +1148,19 @@ private:
     }
     void showMenu (int part)
     {
-        juce::Component::SafePointer<WaveView> safe (this);
         juce::PopupMenu m;
-        if (part >= 0)
+        if (part < 0) { addViewItems (m); st::showMenu (m, this, {}, true); return; }
+        const auto w = (Places::Which) part;
+        st::showParameterMenu (*this, places.param (w), [this, w] { places.reset (w); }, [&] (juce::PopupMenu& own)
         {
-            const auto w = (Places::Which) part;
-            m.addSectionHeader (places.param (w).getName (64));
-            if (w != Places::spray) m.addItem ("Enter value...", [safe, w] { if (safe != nullptr && safe->peaks != nullptr) safe->type (w); });
-            m.addItem ("Reset to default", [safe, w] { if (safe != nullptr) safe->places.reset (w); });
-            m.addSeparator();
-        }
+            if (w != Places::spray) own.addItem ("Enter value...", [safe = juce::Component::SafePointer<WaveView> (this), w] { if (safe != nullptr && safe->peaks != nullptr) safe->type (w); });
+            addViewItems (m);
+            own.addSubMenu ("View", m);
+        });
+    }
+    void addViewItems (juce::PopupMenu& m)
+    {
+        juce::Component::SafePointer<WaveView> safe (this);
         m.addItem ("Show all", ! window.isAll(), false, [safe] { if (safe != nullptr) safe->show (0.0, 1.0); });
         m.addItem (state.granular ? "Zoom to the grains" : "Zoom to the loop", state.loop || state.granular, false, [safe]
         {
@@ -1165,7 +1168,6 @@ private:
             const double a = safe->regionFrom(), b = safe->regionTo();
             safe->show (a - 0.05 * (b - a), juce::jmax (0.01, 1.1 * (b - a)));
         });
-        st::showMenu (m, this, {}, true);
     }
 public:
     /** "0.25", "0.25 s", "250 ms" or "12 %" -> 0..1 of the length. */
@@ -1263,12 +1265,10 @@ public:
         entry.close();
         if (e.mods.isPopupMenu())
         {
-            juce::Component::SafePointer<PlaceSlot> safe (this);
-            juce::PopupMenu m;
-            m.addSectionHeader (places.param (which).getName (64));
-            m.addItem ("Enter value...", [safe] { if (safe != nullptr) safe->type(); });
-            m.addItem ("Reset to default", [safe] { if (safe != nullptr) safe->places.reset (safe->which); });
-            st::showMenu (m, this, {}, true);
+            st::showParameterMenu (*this, places.param (which), [this] { places.reset (which); }, [this] (juce::PopupMenu& m)
+            {
+                m.addItem ("Enter value...", [safe = juce::Component::SafePointer<PlaceSlot> (this)] { if (safe != nullptr) safe->type(); });
+            });
             return;
         }
         if (e.mods.isCommandDown() || e.mods.isAltDown()) { places.reset (which); return; }
@@ -1284,7 +1284,7 @@ public:
         places.move (which, value = places.limited (which, value + drag.getLastStep()));
     }
     void mouseUp (const juce::MouseEvent& e) override { if (dragging) { dragging = false; places.finish(); repaint(); } drag.end (e); }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isAnyModifierKeyDown()) type(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) type(); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         const float steps = st::feel::wheelSteps (e, w);

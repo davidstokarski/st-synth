@@ -254,7 +254,7 @@ struct SourceDisplay::Impl : public Control, public juce::FileDragAndDropTarget
         else if (gestureActive) setNormalisedDuringEdit (juce::jlimit (0.0f, 1.0f, grabbed - trail.move (e).y / ((float) getHeight() - 28.0f)));
     }
     void mouseUp (const juce::MouseEvent& e) override { repaint(); endDrag (e); }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) { endEdit(); type(); } }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) { endEdit(); type(); } }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { turnWheel (param, e, w); }
 
     // ---- files

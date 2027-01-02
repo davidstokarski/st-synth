@@ -339,13 +339,13 @@ public:
         {
             case Zone::keys: return "Steps from the key that plays the clip. Press one to hear it; the wheel shows higher and lower ones.";
             case Zone::lane: return "How hard each note is played: drag the bars, double-click types a value";
-            case Zone::roll: return "Click adds a note, double-click removes it. Drag moves, the right end sets the length, Shift leaves the grid. "
+            case Zone::roll: return juce::String ("Click adds a note, double-click removes it. Drag moves, the right end sets the length, Shift leaves the grid. ")
                                     #if JUCE_LINUX             // where Alt-drag may be the desktop's own way to move a window
-                                     "Hold Alt while dragging to copy, "
+                                     + "Hold " + st::platform::kAltKey + " while dragging to copy, "
                                     #else
-                                     "Alt-drag copies, "
+                                     + st::platform::kAltKey + "-drag copies, "
                                     #endif
-                                     "Shift-drag on an empty place selects.";
+                                     + "Shift-drag on an empty place selects.";
             case Zone::scroll: case Zone::none: break;
         }
         return {};

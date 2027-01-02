@@ -26,6 +26,8 @@ private:
     StSynthProcessor& proc;
     JUCE_DECLARE_NON_COPYABLE (UndoStep)
 };
+/** Whether a double-click means one: with a modifier it is two quick clicks of that kind (a reset), and the right button has its menu. */
+inline bool isPlain (const juce::MouseEvent& e) { return ! e.mods.isAnyModifierKeyDown() && ! e.mods.isPopupMenu(); }
 /** The press of a button: a parameter to a plain value, as an undo step named after both. */
 void setAsStep (StSynthProcessor&, const juce::String& id, float plain);
 

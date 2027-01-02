@@ -75,7 +75,7 @@ public:
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
     void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) showMenu(); }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) rename(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) rename(); }
     void rename()
     {
         auto& patch = services.getProcessor().patch;

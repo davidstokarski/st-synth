@@ -9,7 +9,7 @@ using namespace style;
 namespace
 {
 
-/** The filter's response, following the newest note. Drag it: sideways cutoff, up and down resonance. */
+/** The filter's response, following the newest note. Drag it: sideways cutoff, up and down resonance; a double-click resets both. */
 class FilterCurve : public juce::Component, public juce::SettableTooltipClient
 {
 public:
@@ -19,7 +19,7 @@ public:
     {
         setTitle ("Filter " + juce::String (f + 1) + " curve");
         setMouseCursor (juce::MouseCursor::DraggingHandCursor);
-        setTooltip (juce::String ("Drag: cutoff and resonance. Wheel: resonance. ") + st::platform::kCmdKey + "-click resets.");
+        setTooltip (juce::String ("Drag: cutoff and resonance. Wheel: resonance. Double-click or ") + st::platform::kCmdKey + "-click resets.");
         setComponentID (ids::filter (f, "curve"));
     }
     ~FilterCurve() override { finish(); }
@@ -82,13 +82,8 @@ public:
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (e.mods.isCommandDown() || e.mods.isAltDown())
-        {
-            UndoStep now (proc, "Reset filter " + juce::String (filter + 1));
-            now.set (cutoff, cutoff.getDefaultValue());
-            now.set (reso, reso.getDefaultValue());
-            return;
-        }
+        if (e.mods.isPopupMenu()) { st::showParameterMenu (*this, cutoff, [this] { reset(); }); return; }
+        if (e.mods.isCommandDown() || e.mods.isAltDown()) { reset(); return; }
         from = { cutoff.getValue(), reso.getValue() };
         path.begin (e);
         st::gesture::begin (cutoffLink, &proc.undoManager);
@@ -103,6 +98,7 @@ public:
         resoLink.setValueAsPartOfGesture (reso.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, from.y - by.y / (1.6f * (float) getHeight()))));
     }
     void mouseUp (const juce::MouseEvent&) override { finish(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) reset(); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (! dragging) turn.turn (reso, &proc.undoManager, e, w); }
 private:
     struct State
@@ -128,6 +124,12 @@ private:
     st::WheelTurn turn;
     bool dragging = false;
 
+    void reset()
+    {
+        UndoStep now (proc, "Reset filter " + juce::String (filter + 1));
+        now.set (cutoff, cutoff.getDefaultValue());
+        now.set (reso, reso.getDefaultValue());
+    }
     void finish()
     {
         if (! dragging) return;

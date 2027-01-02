@@ -424,6 +424,7 @@ public:
         if (! juce::approximatelyEqual (n, list[i]->getValue())) list[i]->setValueNotifyingHost (n);
     }
     float get (size_t i) const { return list[i]->convertFrom0to1 (list[i]->getValue()); }
+    juce::RangedAudioParameter& param (size_t i) const { return *list[i]; }
     void end (const juce::String& step)
     {
         if (! active) return;
@@ -662,8 +663,9 @@ public:
         if (strength != nullptr) strength->set (to); else setNormalisedDuringEdit (to);
     }
     void mouseUp (const juce::MouseEvent& e) override { if (std::exchange (flat, false) && onOpen) onOpen(); release(); drag.end (e); }
-    void mouseDoubleClick (const juce::MouseEvent&) override
+    void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (! isPlain (e)) return;
         release();
         if (onType && ! (strength != nullptr && strength->isFlat())) onType();
     }
@@ -1211,7 +1213,7 @@ public:
         point (bandAt (e.position));
         repaint();
     }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (const int b = bandAt (e.position); b >= 0) type (b); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (const int b = bandAt (e.position); b >= 0 && isPlain (e)) type (b); }
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
         const float steps = st::feel::wheelSteps (e, w);
@@ -1287,11 +1289,10 @@ private:
     void showMenu (int b)
     {
         juce::Component::SafePointer<EqDisplay> safe (this);
-        juce::PopupMenu m;
-        m.addSectionHeader (step (b));
-        m.addItem ("Enter gain or frequency...", [safe, b] { if (safe != nullptr) safe->type (b); });
-        if (b == 1)
+        st::showParameterMenu (*this, bands[(size_t) b]->param (0), [safe, b] { if (safe != nullptr) safe->reset (b); }, [&] (juce::PopupMenu& m)
         {
+            m.addItem ("Enter gain or frequency...", [safe, b] { if (safe != nullptr) safe->type (b); });
+            if (b != 1) return;
             juce::PopupMenu q;
             for (float v : { 0.3f, 0.5f, 0.7f, 0.9f, 1.4f, 2.0f, 4.0f, 8.0f })
                 q.addItem ("Q " + juce::String (v, 1), true, std::abs (bands[1]->get (2) - v) < 0.02f, [safe, v]
@@ -1303,9 +1304,7 @@ private:
                     band.end (safe->step (1));
                 });
             m.addSubMenu ("Width", q);
-        }
-        m.addItem ("Reset", [safe, b] { if (safe != nullptr) safe->reset (b); });
-        st::showMenu (m, this, {}, true);
+        });
     }
 };
 

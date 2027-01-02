@@ -693,6 +693,116 @@ static test::Suite filterSteps ("Gestures: steps of the filter's curve", []
     check (w.p.undoManager.getUndoDescription().contains ("Reso"), "a drag straight up is named after the resonance: " + w.p.undoManager.getUndoDescription());
 });
 
+/** Two quick Cmd-clicks are two resets: no field opens, on no control. */
+static test::Suite quickResets ("Gestures: a double-click with a modifier types nothing", []
+{
+    for (auto view : { ViewKind::home, ViewKind::chord, ViewKind::blend })
+    {
+        Win w (1, view);
+        std::vector<juce::Component*> parts;
+        for (auto* c : w.all<Dial>()) parts.push_back (c);
+        for (auto* c : w.all<NumberSlot>()) parts.push_back (c);
+        for (auto* id : { "v_warmth", "v_tuning", ids::outGain.toRawUTF8() }) parts.push_back (&w.controlOf (id));
+        if (view == ViewKind::home) for (auto* id : { "env1_s", "velocityAmount", "fxBar2" }) parts.push_back (&w.find (id));
+        int opened = 0, plain = 0;
+        for (auto* c : parts)
+            for (int mods : { command, (int) juce::ModifierKeys::altModifier, 0 })
+            {
+                if (! c->isVisible() || ! c->isEnabled()) continue;
+                // (a click on the name below a dial, where the arc of a modulation isn't)
+                const auto p = middle (*c);
+                click (*c, p, mods);
+                click (*c, p, mods);
+                c->mouseDoubleClick (mouseEvent (*c, p, 2, mods));
+                auto* field = st::testing::openField (*c);
+                const bool open = field != nullptr && field->isVisible();
+                if (mods == 0) plain += open; else if (open) { ++opened; check (false, c->getComponentID() + " " + c->getTitle() + " opens a field"); }
+                if (field != nullptr && field->onEscapeKey) field->onEscapeKey();
+                w.settle (4, 1);
+            }
+        check (opened == 0 && plain > 8, juce::String (plain) + " controls of " + juce::String ((int) parts.size()) + " type with a plain one, " + juce::String (opened) + " with a modifier");
+    }
+});
+
+/** The first place on a picture, along lines of it, whose tooltip begins like this. */
+static juce::Point<float> placeOf (juce::Component& c, const juce::String& tip)
+{
+    for (float y = 4.0f; y < (float) c.getHeight(); y += 3.0f)
+        for (float x = 4.0f; x < (float) c.getWidth(); x += 3.0f)
+        {
+            c.mouseMove (at (c, { x, y }, { x, y }));
+            if (tipOf (c).startsWith (tip)) return { x, y };
+        }
+    check (false, "there is a place for " + tip);
+    return {};
+}
+
+static test::Suite handleMenus ("Gestures: a handle in a picture answers like a knob", []
+{
+    Win w;
+    auto& c = w.find ("f1_curve");
+    test::set (w.p, "f1_cutoff", 900.0f); test::set (w.p, "f1_reso", 60.0f);
+    auto moved = [&] { return std::abs (test::get (w.p, "f1_cutoff") - 900.0f) < 1.0f && std::abs (test::get (w.p, "f1_reso") - 60.0f) < 0.1f; };
+    auto& cutoff = *w.p.apvts.getParameter ("f1_cutoff");
+    auto& reso = *w.p.apvts.getParameter ("f1_reso");
+    auto reset = [&] { return std::abs (cutoff.getValue() - cutoff.getDefaultValue()) < 1.0e-4f && std::abs (reso.getValue() - reso.getDefaultValue()) < 1.0e-4f; };
+    w.settle(); w.forget();
+    doubleClick (c, middle (c));
+    check (reset() && w.steps() == 1, "the filter goes both ways, a double-click resets it: " + w.p.undoManager.getUndoDescriptions().joinIntoString (" | "));
+    w.p.undoLastStep();
+    w.settle();
+    check (moved(), "one undo brings both back");
+    check (tipOf (c).contains ("Double-click or " + juce::String (st::platform::kCmdKey) + "-click resets"), tipOf (c));
+
+   #if JUCE_MAC
+    constexpr int right = juce::ModifierKeys::rightButtonModifier;
+    auto menuAt = [&] (juce::Component& on, juce::Point<float> p, const juce::String& choose = {}) { pick = choose; offered.clear(); click (on, p, right); w.settle(); pick.clear(); };
+    auto offers = [&] (juce::RangedAudioParameter& p, const juce::String& entry)
+    {
+        check (offered[0] == p.getName (64) && offered.contains (entry) && offered.contains ("Reset to default"), p.getName (64) + ": " + offered.joinIntoString (", "));
+    };
+    Host host (w.p);
+    w.forget();
+    menuAt (c, middle (c));
+    offers (cutoff, "Reset to default");
+    check (moved() && host.isClean() && w.steps() == 0, "a right-click drags nothing: " + host.text());
+    menuAt (c, middle (c), "Reset to default");
+    check (reset() && w.steps() == 1, "and resets by its menu");
+
+    auto& env = w.find ("env-curve");
+    test::set (w.p, "env1_a", 300.0f);
+    w.settle (40, 60); w.forget();
+    menuAt (env, placeOf (env, "Attack"), "Reset to default");
+    offers (*w.p.apvts.getParameter ("env1_a"), "Enter attack...");
+    check (std::abs (test::get (w.p, "env1_a") - 300.0f) > 1.0f && w.steps() == 1, "a point of the envelope is reset by its menu: " + juce::String (test::get (w.p, "env1_a")));
+    menuAt (env, placeOf (env, "Drag up or down to bend"));
+    check (offered.contains ("Straight") && offered.contains ("Reset to default"), "a line of it: " + offered.joinIntoString (", "));
+    const bool whole = std::any_of (offered.begin(), offered.end(), [] (auto& o) { return o.contains ("/Paste"); });
+    menuAt (env, placeOf (env, "Drag the points"));
+    check (whole && offered.contains ("Paste") && ! offered.contains ("Reset to default"), "beside them, all of it: " + offered.joinIntoString (", "));
+
+    w.ed->showEffect (Fx::eq, w.find ("fxTile" + juce::String ((int) Fx::eq)));
+    test::set (w.p, ids::fx (Fx::eq, "midfreq"), 1000.0f);
+    test::set (w.p, ids::fx (Fx::eq, "midgain"), 0.0f);
+    test::set (w.p, ids::fx (Fx::eq, "midq"), 4.0f);
+    w.settle();
+    auto& eq = w.find ("eqCurve");
+    menuAt (eq, { std::log2 (50.0f) * (float) eq.getWidth() / std::log2 (1000.0f), (float) eq.getHeight() * 0.5f }, "Reset to default");
+    offers (*w.p.apvts.getParameter (ids::fx (Fx::eq, "midgain")), "Enter gain or frequency...");
+    check (std::abs (test::get (w.p, ids::fx (Fx::eq, "midq")) - 0.9f) < 0.01f, "a point of the EQ is reset by its menu");
+    w.ed->closePopover();
+
+    test::set (w.p, "a_type", (float) SourceType::sample);
+    w.settle();
+    w.ed->showContentEditor (0);
+    test::set (w.p, "a_loop", 1.0f); test::set (w.p, "a_lstart", 25.0f); test::set (w.p, "a_lend", 80.0f);
+    for (int i = 0; i < 50 && ! offered.contains ("Enter value..."); ++i) menuAt (w.find ("wave"), { 6.34f * 25.0f, 180.0f });      // (the recording is read first)
+    offers (*w.p.apvts.getParameter ("a_lstart"), "Enter value...");
+    menuAt (w.find ("Start"), { 20.0f, 8.0f });
+    offers (*w.p.apvts.getParameter ("a_pos"), "Enter value...");
+   #endif
+});
+
 static test::Suite harmonics ("Gestures: a double-click on a harmonic only opens its field", []
 {
     Win w;

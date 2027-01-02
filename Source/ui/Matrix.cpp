@@ -259,8 +259,9 @@ public:
             case Zone::none: case Zone::live: case Zone::depth: case Zone::value: break;
         }
     }
-    void mouseDoubleClick (const juce::MouseEvent&) override
+    void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (! isPlain (e)) return;
         if (zone != Zone::depth && zone != Zone::value) return;
         dragging = false;
         type();

@@ -126,12 +126,7 @@ public:
         setHover (hit);
         if (e.mods.isPopupMenu()) { showMenu (hit); return; }
         if (hit.isNothing()) return;
-        if (e.mods.isCommandDown())
-        {
-            UndoStep now (proc, "Reset " + params[(size_t) partsOf (hit)[0]]->getName (48));
-            for (int p : partsOf (hit)) now.set (*params[(size_t) p], params[(size_t) p]->getDefaultValue());
-            return;
-        }
+        if (e.mods.isCommandDown()) { reset (hit); return; }
         from = look;
         path.begin (e);
         grabSpan = look.span;
@@ -162,8 +157,9 @@ public:
     }
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (! isPlain (e)) return;
         tick (0.0);
-        const auto hit = hitAt (e.position, e.mods.isAltDown());
+        const auto hit = hitAt (e.position, false);
         if (hit.segment >= 0) set (attackBend + hit.segment, 0.5f);
         else if (hit.corner >= 0) type (partsOf (hit)[0], corner (hit.corner));
     }
@@ -365,9 +361,20 @@ private:
             if (const auto v = part == sustain ? readLevel (p, text) : st::params::readValue (p, text)) set (part, *v);
         });
     }
+    void reset (Hit hit)
+    {
+        UndoStep now (proc, "Reset " + params[(size_t) partsOf (hit)[0]]->getName (48));
+        for (int p : partsOf (hit)) now.set (*params[(size_t) p], params[(size_t) p]->getDefaultValue());
+    }
     void showMenu (Hit hit)
     {
-        juce::PopupMenu m;
+        juce::PopupMenu whole;
+        addEnvelopeItems (whole, proc, env, this);
+        if (hit.isNothing()) { st::showMenu (whole, this, {}, true); return; }
+        st::showParameterMenu (*this, *params[(size_t) partsOf (hit)[0]], [this, hit] { reset (hit); }, [&] (juce::PopupMenu& m) { addItems (m, hit); m.addSubMenu (modSourceName (srcEnv + env), whole); });
+    }
+    void addItems (juce::PopupMenu& m, Hit hit)
+    {
         const juce::Component::SafePointer<EnvelopeCurve> safe (this);
         if (hit.segment >= 0)
         {
@@ -376,16 +383,13 @@ private:
             for (auto [name, value] : { std::pair ("Fast at first", -50.0f), std::pair ("Straight", 0.0f), std::pair ("Slow at first", 50.0f) })
                 m.addItem (name, true, std::abs (now - value) < 0.5f, [safe, part, v = value] { if (safe != nullptr) safe->set (part, safe->params[(size_t) part]->convertTo0to1 (v)); });
         }
-        else if (hit.corner >= 0)
+        else
         {
             auto parts = partsOf (hit);
             if (hit.corner == peak) parts.push_back (hold);         // it hides behind the peak as long as it is 0
             for (int p : parts)
                 m.addItem ("Enter " + juce::String (names[p]).toLowerCase() + "...", [safe, p, c = hit.corner] { if (safe != nullptr) safe->type (p, safe->corner (c)); });
         }
-        if (! hit.isNothing()) m.addSeparator();
-        addEnvelopeItems (m, proc, env, this);
-        st::showMenu (m, this, {}, true);
     }
 };
 
@@ -400,7 +404,7 @@ public:
         if (! e.mods.isPopupMenu()) { Dial::mouseDown (e); return; }
         showContextMenu ([safe = juce::Component::SafePointer<SustainDial> (this)] (juce::PopupMenu& m) { m.addItem ("Enter value...", [safe] { if (safe != nullptr) safe->type(); }); });
     }
-    void mouseDoubleClick (const juce::MouseEvent& e) override { if (! e.mods.isPopupMenu()) type(); }
+    void mouseDoubleClick (const juce::MouseEvent& e) override { if (isPlain (e)) type(); }
 private:
     void type()
     {

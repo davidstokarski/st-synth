@@ -504,7 +504,7 @@ public:
     }
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
-        if (drawing || e.mods.isPopupMenu()) return;
+        if (drawing || ! isPlain (e)) return;
         const auto hit = hitAt (e.position);
         letGo();
         if (hit.what == What::hill) model.services.showSource (hit.index);

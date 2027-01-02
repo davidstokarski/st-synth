@@ -228,7 +228,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
         const int i = pointAt (e.position);
-        if (std::exchange (justAdded, false) || ! isInner (i)) return;      // (the first of the two clicks has just made this one)
+        if (std::exchange (justAdded, false) || ! isInner (i) || ! isPlain (e)) return;      // (the first of the two clicks has just made this one)
         menuPoint = i;
         perform (removePoint);
         setHover (hoverAt (e));
