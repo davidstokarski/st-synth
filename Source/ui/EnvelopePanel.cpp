@@ -125,6 +125,7 @@ public:
         const auto hit = hitAt (e.position, e.mods.isAltDown());
         setHover (hit);
         if (e.mods.isPopupMenu()) { showMenu (hit); return; }
+        alt = e.mods.isAltDown() && ! e.mods.isCommandDown() ? hitAt (e.position, false) : Hit();
         if (hit.isNothing()) return;
         if (e.mods.isCommandDown()) { reset (hit); return; }
         from = look;
@@ -141,6 +142,8 @@ public:
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (! alt.isNothing() && e.getDistanceFromDragStart() <= 3) return;     // still a click
+        alt = {};
         if (! isGrabbed()) return;
         const auto moved = path.move (e);
         for (int p : grabbed)
@@ -153,6 +156,7 @@ public:
     void mouseUp (const juce::MouseEvent& e) override
     {
         endGrab();
+        if (const auto hit = std::exchange (alt, {}); ! hit.isNothing()) reset (hit);
         setHover (contains (e.getPosition()) ? hitAt (e.position, e.mods.isAltDown()) : Hit());
     }
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -185,7 +189,7 @@ private:
     std::vector<juce::Point<float>> points;
     std::array<std::pair<size_t, size_t>, 3> segments;              // first and last point of attack, decay, release
     st::StillPicture<Look> still;
-    Hit hover;
+    Hit hover, alt;                                                 // alt: what an Alt-click resets; an Alt-drag bends
     std::vector<int> grabbed;                                       // parts being dragged
     float grabSpan = 1.0f;
     st::PointerTrail path;

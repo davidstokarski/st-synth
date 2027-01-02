@@ -98,7 +98,7 @@ the sound goes: each source's colour runs to the filters it is routed to, and mo
 |---|---|
 | Change a value | drag up or down (Shift = fine), or the mouse wheel; over a list it goes entry by entry |
 | Type a value / reset it | double-click / Cmd-click (Ctrl-click on Windows and Linux) or Alt-click |
-| Points in a picture (envelope, EQ, start and loop) | the same, and a right-click for the menu; the filter's point, which goes both ways, is reset by a double-click |
+| Points in a picture (envelope, EQ, start and loop) | drag, type and reset them just so, right-click for the menu; the filter's point, which goes both ways, is reset by a double-click |
 | Modulate a knob | drag the ring beside an envelope, an LFO or a macro onto it, or right-click the knob > Modulate with |
 | Depth of a modulation | drag the coloured arc around the knob, or open the **Matrix** (the wheel turns a depth there while the whole table fits, and scrolls a longer one) |
 | All controls of source D | press its letter |

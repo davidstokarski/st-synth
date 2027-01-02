@@ -737,6 +737,34 @@ static juce::Point<float> placeOf (juce::Component& c, const juce::String& tip)
     return {};
 }
 
+/** Alt: a click resets what is under it, as everywhere; a drag bends the line. */
+static test::Suite envelopeAlt ("Gestures: Alt on the envelope", []
+{
+    Win w;
+    constexpr int alt = juce::ModifierKeys::altModifier;
+    auto& env = w.find ("env-curve");
+    for (auto [tip, id, away] : { std::tuple ("Attack", "env1_a", 300.0f), { "Decay", "env1_d", 700.0f }, { "Sustain", "env1_s", 40.0f }, { "Release", "env1_r", 900.0f }, { "Drag up or down to bend", "env1_dc", 40.0f } })
+    {
+        auto& p = *w.p.apvts.getParameter (id);
+        test::set (w.p, id, away);
+        w.settle (40, 60); w.forget();
+        const auto place = placeOf (env, tip);
+        Host host (w.p);
+        click (env, place, alt);
+        check (std::abs (p.getValue() - p.getDefaultValue()) < 1.0e-4f && w.steps() == 1 && host.isClean(), p.getName (64) + ": Alt-click resets it: " + w.p.undoManager.getUndoDescriptions().joinIntoString (" | ") + ", " + host.text());
+    }
+    test::set (w.p, "env1_a", 300.0f);
+    w.settle (40, 60); w.forget();
+    const auto place = placeOf (env, "Attack");
+    Host host (w.p);
+    env.mouseDown (at (env, place, place, alt));
+    env.mouseDrag (at (env, place.translated (0.0f, 2.0f), place, alt));
+    check (w.steps() == 0, "a hand that is not quite still still clicks");
+    env.mouseDrag (at (env, place.translated (0.0f, 30.0f), place, alt));
+    env.mouseUp (at (env, place.translated (0.0f, 30.0f), place, alt));
+    check (std::abs (test::get (w.p, "env1_a") - 300.0f) < 0.5f && std::abs (test::get (w.p, "env1_ac")) > 1.0f && w.steps() == 1 && host.isClean(), "Alt-drag bends and resets nothing: " + juce::String (test::get (w.p, "env1_ac")) + ", " + host.text());
+});
+
 static test::Suite handleMenus ("Gestures: a handle in a picture answers like a knob", []
 {
     Win w;
